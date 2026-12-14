@@ -8,7 +8,7 @@ Curved Lua HUD for original Assetto Corsa with Content Manager and **CSP 0.2.0+ 
 
 With the in-game cursor visible, left-drag the HUD body. You can close the controls window while dragging. Double-click the HUD to reset its position. **General → Lock HUD position** disables both mouse gestures. The offsets in the HUD tab still work while locked.
 
-Dragging updates the existing X_OFFSET and Y_OFFSET settings in design pixels. The fitted HUD stays inside a screen margin. Release starts the 0.4-second save timer. Ctrl+H hides the HUD and ends a drag. See [mouse controls and migration](CONTROLS.md#mouse-controls) for more detail.
+Dragging updates the existing X_OFFSET and Y_OFFSET settings in design pixels. The fitted HUD stays inside a screen margin. Release starts the 0.4-second save timer. Ctrl+H hides the HUD and discards any uncommitted drag preview. Restarting the session does the same. See [mouse controls and migration](CONTROLS.md#mouse-controls) for more detail.
 
 ## Version 1.6: approved brake, battery and leader layout
 
@@ -36,13 +36,13 @@ Upgrade by replacing all app files, including the new **aero.lua**. Keep your ex
 
 ## Version 1.4.1 / aero preview history
 
-The RPM bar now turns red strictly **above 11,000 RPM**. Inactive BOOST has a dim grey box/outline; OVERTAKE retains plain text inside its own grey box, visually separating the two. BOOST still turns green above 50% displayed deploy.
+The RPM bar turns red at 90% of the selected maximum. Inactive BOOST has a dim grey box/outline; OVERTAKE retains plain text inside its own grey box, visually separating the two. BOOST still turns green above 50% displayed deploy.
 
 **Aero-animation-preview.html** is a review-only HTML motion study with auto-loop, activate/deactivate, duration control and a scrubber. Preview revision 2: both slashes rotate clockwise 45 degrees to activate and counterclockwise to deactivate, staying parallel. The left becomes the upper short dash; the right becomes the lower long dash. Their paths never cross. A critically damped transition preserves position and velocity when toggled during motion. Reduced-motion mode disables autoplay and snaps toggles. **This motion was subsequently approved and is integrated in version 1.5.**
 
 ## Version 1.4
 
-- Active RPM fill is red strictly above **11,000 RPM**, independent of the car limiter/profile. At exactly 11,000 it retains the normal gradient.
+- Active RPM fill turns red at 90% of the current range.
 - TURN is removed completely.
 - OVERTAKE is plain secondary text, matching unhighlighted BOOST styling. It has no green border, background or glow, including while the overtake button is pressed.
 - BOOST receives the former green highlight/glow whenever the displayed, damped DEPLOY gauge is **above 50%**. At exactly 50% it stays plain. The configured DRS/P2P fallback also counts as deploy.
@@ -69,7 +69,7 @@ The blue RECHARGE/DEPLOY tabs now have **continuous fills**, cropped from a roun
 
 Live controls, independent scales, Save/Reset, centered digit cells, the small translucent upper DEMO label and optional teal outer arc remain available. A Formula Ultra 2026 profile and detailed read-only inspection report have been added.
 
-Install `HaloHUD-install.zip` through Content Manager if recognized, or copy `apps/lua/HaloHUD` into the AC installation root. Back up an existing app first; replace all Lua files and assets, including settings.lua and glyphs.lua. Keep your config.ini to preserve settings: missing keys/profile use built-in defaults and Save adds them. Existing explicit NO_KERS_DEPLOY=EMPTY remains respected. The fresh-install default now enables the requested DRS/P2P fallback, with P2P disabled until its state encoding is verified.
+Install `HaloHUD-install.zip` through Content Manager if recognized, or copy `apps/lua/HaloHUD` into the AC installation root. Merge updates into the existing folder. HaloHUD creates config.ini from defaults.ini only when missing. Existing settings take priority and Save adds any missing keys. Existing explicit NO_KERS_DEPLOY=EMPTY remains respected. The fresh-install default now enables the requested DRS/P2P fallback, with P2P disabled until its state encoding is verified.
 
 Start a session and open **HaloHUD controls** from the app sidebar. Closing controls leaves the click-through overlay visible. Python and system font installation are not required to drive. Uninstall by closing AC and removing only apps/lua/HaloHUD. No car file is modified by the app or install ZIP.
 
@@ -101,8 +101,8 @@ All existing [HUD] keys remain supported, with safe clamps:
 | RECOVERY_FALLBACK | BRAKE | BRAKE or EMPTY when charging but rate cannot be measured. |
 | NO_KERS_DEPLOY | DRS_OR_P2P | DRS_OR_P2P, DRS or EMPTY. Legacy EMPTY remains valid. |
 | P2P_ACTIVE_STATUS | -1 | Disabled/unknown; otherwise verified active integer 0–255. |
-| RPM_MAX | 15000 | Generic range, 1000–30000, with matching ticks. |
-| REV_LIMIT_RPM | 0 | Legacy diagnostic limiter value retained; visual red threshold is now fixed above 11,000 RPM. |
+| RPM_MAX | 15000 | Fallback range, 1000–30000, with matching ticks. |
+| REV_LIMIT_RPM | 0 | Optional fallback when both live and file limiters are unavailable. |
 | GEAR_COUNT | 8 | Generic forward gears, 1–12. First slot N, switching to highlighted R in reverse. |
 | CURVE_STRIPS | 12 | Side-panel strips, 8–32. |
 | OUTER_ARC | 0 | Optional thin teal outer arc. |
@@ -114,7 +114,7 @@ The 1920×1080 canvas scales by min(UIWidth/1920, UIHeight/1080), with default d
 
 **Read [CAR-PROFILE.md](CAR-PROFILE.md) for every car value, its source and the exact export list.** The folder was accessible, but engine.ini, drivetrain.ini, ERS/KERS, DRS, cameras.ini and car.ini are packed in data.acd. That archive was **not opened, unpacked or modified**. The app does not use INIConfig.carData to read around that restriction.
 
-[CAR_PROFILE_FORMULA_ULTRA_26] contains readable UI metadata and the LCD/display-script mapping. Missing numeric physics values are **-1**, meaning unknown. USE_LIVE_POWERTRAIN=1 uses verified positive **car.rpmLimiter** for scale and limiter diagnostics, and **car.gearCount** for the row, when the exact ID formula_ultra_26 has available physics. It distributes N and only that many forward gears across the row, with R replacing N in the first slot during reverse. Positive explicit profile overrides take precedence; unavailable values fall back to generic HUD settings. Every other car uses the generic HUD settings.
+[CAR_PROFILE_FORMULA_ULTRA_26] contains readable UI metadata and the LCD/display-script mapping. Missing numeric physics values are **-1**, meaning unknown. USE_LIVE_POWERTRAIN=1 uses verified positive **car.rpmLimiter** for scale and limiter diagnostics, and **car.gearCount** for the row, when the exact ID formula_ultra_26 has available physics. It distributes N and only that many forward gears across the row, with R replacing N in the first slot during reverse. Positive explicit profile overrides take precedence; unavailable values fall back to generic HUD settings. Other cars also use the live RPM scale. Gear counts still use the generic setting outside this profile.
 
 The UI graph endpoint of 13,050 RPM and LED thresholds are not assumed to be the limiter. Battery capacity and recovery calibration were not found. Capacity remains unknown and is not printed as kJ; the battery display remains normalized charge. The actual KN5 hierarchy and supplied OBJ were inspected without extracting assets; their derived halo/LCD bounds and limitations are recorded in the report. They do not establish camera optical position/FOV/pitch or driver eyes. The model's unparsed trailing data and template-coordinate differences are disclosed.
 
@@ -122,7 +122,7 @@ The separate **camera/formula_ultra_26.cameras.ini.example** is a comment-only m
 
 ## Telemetry and exact gauge formulas
 
-Player car 0 supplies speedKmh, rpm and gear, without temporal smoothing. MPH = km/h × 0.6213711922. RPM fill has 48 alpha-interpolated segments; RPM above 11,000 makes active segments red, regardless of the limiter. Pedals are normalized brake/gas inputs, not hydraulic pressure. Timing rows use live racePosition in races and the session leaderboard in practice/qualifying, at 4 Hz. Solo shows only the centered player row; P1 with other cars shows the player above second place, and unavailable multiplayer rank shows --. TURN is removed. OVERTAKE is plain text; BOOST highlights from displayed deploy above 50%. The telemetry overtake-button state remains available but no longer controls a green label.
+Player car 0 supplies speedKmh, rpm and gear, without temporal smoothing. MPH = km/h × 0.6213711922. The curved RPM bar fills 48 segments in proportion to live RPM. Its last segment is cropped to the current value. The bar turns red at 90% and reaches the end at the selected maximum. The active profile can override the range with RPM_MAX or REV_LIMIT_RPM. Otherwise the app checks the player’s live rpmLimiter each frame, then engine.ini [ENGINE_DATA] LIMITER, then the HUD fallback REV_LIMIT_RPM and finally RPM_MAX. A profile with USE_LIVE_POWERTRAIN disabled skips both car sources. The power curve endpoint never sets the scale. Pedals are normalized brake/gas inputs, not hydraulic pressure. Timing rows use live racePosition in races and the session leaderboard in practice/qualifying, at 4 Hz. Solo shows only the centered player row; P1 with other cars shows the player above second place, and unavailable multiplayer rank shows --. TURN is removed. OVERTAKE is plain text; BOOST highlights from displayed deploy above 50%. The telemetry overtake-button state remains available but no longer controls a green label.
 
 For any smoothed gauge: **a = 1-exp(-dt/tau); display += (target-display)*a**. Tau is the configured milliseconds divided by 1000. At 70 ms, response is 63.2% after 70 ms and about 95% after 210 ms. The energy fill crops the original rounded mask to its bottom display fraction, leaving the unfilled area dim and the label white. There are no segment splits in these tabs.
 
@@ -142,7 +142,7 @@ All API names were rechecked against the **generated CSP 0.2.0 SDK**, including 
 
 Open **Demo.html** directly in a browser for an embedded 16-second synthetic loop, pause/scrub/background controls included. It records the actual Lua app at 12 snapshots/sec; the game app updates every graphics frame. DEMO is 8 design pixels and 45% alpha above the dial. Inside AC enable Debug Mode, then use Force demo or DEMO=ON. AUTO handles a missing-car state; ordinary AC app loading still requires a session.
 
-Runtime files live in apps/lua/HaloHUD: manifest.ini, HaloHUD.lua, config.ini, settings.lua, telemetry.lua, renderer.lua, aero.lua, generated glyphs.lua, assets, icon and license notices. The complete package also contains source, OFL fonts, tests, camera examples, inspection reports, previews, full text contents in SOURCE-CONTENTS.md and integrity hashes in FILES.sha256. No original car assets/scripts are redistributed.
+Runtime files live in apps/lua/HaloHUD: manifest.ini, HaloHUD.lua, defaults.ini, the local config.ini created on first launch, settings.lua, telemetry.lua, renderer.lua, aero.lua, generated glyphs.lua, assets, icon and license notices. The complete package also contains source, OFL fonts, tests, camera examples, inspection reports, previews, full text contents in SOURCE-CONTENTS.md and integrity hashes in FILES.sha256. No original car assets/scripts are redistributed.
 
 ```powershell
 python -m pip install -r source/requirements.txt
@@ -219,6 +219,7 @@ In-game logs showed that CSP consumed the one-shot event after playback. The nex
 |---|---|---|
 | `DRS_CHIME_ENABLED` | `0` | Opt in through **DRS chime**. |
 | `DRS_CHIME_VOLUME` | `0.65` | Event volume from 0 to 1. |
+| `DRS_CHIME_BOOST` | `1.0` | Linear multiplier from 1 to 3. Effective event gain is volume times boost. High gain can clip. |
 | `DRS_TRIGGER_MODE` | `AUTO` | `AUTO` uses game availability. `SPLINE` uses forward crossings of track activation lines. |
 | `DRS_SOUND` | `drs_chime.wav` | Filename inside `sounds/`, preserving case. |
 | `DRS_COOLDOWN_SECONDS` | `1.5` | Minimum time between cues; clamped to 1.5–10 s. |

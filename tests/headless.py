@@ -21,7 +21,7 @@ class Harness:
         self.commands=[]
         self.saves=0
         self.ini=configparser.ConfigParser(inline_comment_prefixes=(';',))
-        self.ini.read(APP/'config.ini',encoding='utf-8')
+        self.ini.read(APP/'defaults.ini',encoding='utf-8')
         self.ini['HUD']['DEMO']=demo
         for k,v in (overrides or {}).items(): self.ini['HUD'][k]=str(v)
         self.width,self.height=width,height
@@ -36,6 +36,7 @@ class Harness:
         self.lua.execute("package.path = "+repr(APP.as_posix()+'/?.lua;')+" .. package.path")
         self.lua.execute('''
           script={}
+          io.fileExists=function(path) return path==__dirname..'/config.ini' end
           function vec2(x,y) return {x=x or 0,y=y or 0} end
           function rgbm(r,g,b,a) return {r=r,g=g,b=b,mult=a or 1} end
           local inWindow=false

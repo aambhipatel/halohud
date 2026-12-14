@@ -15,8 +15,9 @@ def main():
     # INIConfig.load is nested, include explicitly rather than matching its prefix.
     calls.discard('ac.INIConfig')
     if 'ac.INIConfig.load(' in runtime: calls.add('ac.INIConfig.load')
+    if 'ac.INIConfig.carData(' in runtime: calls.add('ac.INIConfig.carData')
     for name in ('ac.AudioEvent.fromFile','ac.onSessionStart','ac.getTrackDataFilename','ac.getFolder',
-                 'ac.getTrackID','ac.log','io.load','io.fileExists','io.fileSize','io.scanDir'):
+                 'ac.getTrackID','ac.log','io.load','io.fileExists','io.copyFile','io.fileSize','io.scanDir'):
         if name in runtime: calls.add(name)
     missing=[x for x in calls if not re.search(r'function\s+'+re.escape(x)+r'\s*\(',sdk)]
     assert not missing, 'Missing SDK calls: '+str(missing)

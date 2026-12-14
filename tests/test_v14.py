@@ -31,7 +31,7 @@ class Version14Tests(unittest.TestCase):
 
     def test_rpm_and_deploy_boundaries(self):
         h=Harness();h.lua.execute('''local R=require('renderer');local T=require('telemetry');local S=require('settings')
-          local c=S.read(nil);c.revLimit=8000
+          local c=S.read(nil);c.rpmMax=12000
           local r=R.new(c,1920,1080);local t=T.new();t.ers=true
           local draw=r.draw;local text=r.text
           local fill,labels
@@ -43,13 +43,13 @@ class Version14Tests(unittest.TestCase):
             labels[tostring(s)]=color
             text(s,u,v,size,color,...)
           end
-          for _,rpm in ipairs({10000,10999,11000,11001,13000}) do
+          for _,rpm in ipairs({10000,10799,10800,10801,12000}) do
             for _,deploy in ipairs({0.49,0.5,0.51}) do
               for _,overtake in ipairs({false,true}) do
                 t.rpm=rpm;t.deploy=deploy;t.overtake=overtake;labels={}
                 ui.beginTransparentWindow('test',vec2(),vec2(1920,1080),true,false)
                 r.render(t);ui.endTransparentWindow()
-                assert((fill.r>0.9)==(rpm>11000))
+                assert((fill.r>0.9)==(rpm>=10800))
                 assert(labels.OVERTAKE==r.c.dim)
                 assert(labels.BOOST==(deploy>0.5 and r.c.white or r.c.dim))
               end

@@ -38,7 +38,7 @@ class Version12Tests(unittest.TestCase):
           assert(e.profileActive and e.rpmMax==12000 and e.revLimit==12000 and e.gearCount==6)
           assert(e.recoveryMax==c.recoveryMax and c.carProfile.capacity==-1)
           local g=S.effective(c,'other_car',p)
-          assert(not g.profileActive and g.rpmMax==15000 and g.gearCount==8 and g.revLimit==0)
+          assert(not g.profileActive and g.rpmMax==12000 and g.gearCount==8 and g.revLimit==12000)
           p.physicsAvailable=false;e=S.effective(c,'formula_ultra_26',p)
           assert(e.rpmMax==15000 and e.gearCount==8)
           c.carProfile.rpmMax=11000;c.carProfile.gears=7

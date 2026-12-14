@@ -14,6 +14,10 @@ EXCLUDED_DIRS={'.git','.venv','venv','__pycache__','.pytest_cache','.mypy_cache'
                '.vscode','.idea','htmlcov','dist','.release-tools'}
 def publishable(p):
     rel=p.relative_to(ROOT)
+    # Historical release tags shipped config.ini directly. New builds ship
+    # defaults.ini and must never include the user's runtime file.
+    if (APP/'defaults.ini').is_file() and p.parent==APP and p.name.lower()=='config.ini':
+        return False
     if rel.parts[:4]==('apps','lua','HaloHUD','sounds') and rel.parts[4:]!=('README.txt',):
         return False
     return not any(part in EXCLUDED_DIRS for part in rel.parts) and not (
@@ -63,6 +67,9 @@ def main():
     from PIL import Image
     with zipfile.ZipFile(install) as z:
         names=set(z.namelist())
+        if (APP/'defaults.ini').is_file():
+            assert 'apps/lua/HaloHUD/defaults.ini' in names
+            assert 'apps/lua/halohud/config.ini' not in {name.lower() for name in names}
         for entry in json.loads((ROOT/'source/asset-manifest.json').read_text()):
             asset=APP/entry['file']
             assert asset.relative_to(ROOT).as_posix() in names

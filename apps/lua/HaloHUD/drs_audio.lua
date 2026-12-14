@@ -144,8 +144,10 @@ local function playbackFailure(s,status,detail,log)
   return message
 end
 
-function M.play(s,volume,log,testing)
-  if volume<=0 then return false,'volume muted' end
+function M.play(s,volume,log,testing,boost)
+  boost=math.max(1,math.min(3,boost or 1))
+  local gain=math.max(0,math.min(1,volume))*boost
+  if gain<=0 then return false,'volume muted' end
   if not s.file then return false,s.status end
   if not (ac.AudioEvent and ac.AudioEvent.fromFile) then return false,'File audio API unavailable' end
 
@@ -169,10 +171,10 @@ function M.play(s,volume,log,testing)
     event.cameraInteriorMultiplier=1
     event.cameraExteriorMultiplier=1
     event.cameraTrackMultiplier=1
-    event.volume=volume
+    event.volume=gain
     return event.volume
   end
-  if log then log('Requested AudioEvent.volume='..tostring(volume)) end
+  if log then log(string.format('Requested AudioEvent.volume=%g (slider=%g, boost=%g)',gain,volume,boost)) end
   local set,before=call(log,'AudioEvent.volume assignment/readback',setGain)
   if not set then
     return false,playbackFailure(s,'AudioEvent gain configuration failed',before,log),true,false
@@ -189,10 +191,10 @@ function M.play(s,volume,log,testing)
   if log then
     if gainOK then
       log(string.format('AudioEvent gain | requested=%s | pre-start=%s | post-start=%s | camera multipliers=%s,%s,%s',
-        tostring(volume),tostring(before),tostring(after),tostring(interior),tostring(exterior),tostring(track)))
+        tostring(gain),tostring(before),tostring(after),tostring(interior),tostring(exterior),tostring(track)))
     else log('AudioEvent post-start readback pcall=false error='..tostring(after)) end
   end
-  if gainOK and (type(after)~='number' or math.abs(after-volume)>1e-6 or interior~=1 or exterior~=1 or track~=1) then
+  if gainOK and (type(after)~='number' or math.abs(after-gain)>1e-6 or interior~=1 or exterior~=1 or track~=1) then
     call(log,'AudioEvent gain restore/readback',setGain)
   end
   s.testing=testing==true
@@ -201,12 +203,12 @@ function M.play(s,volume,log,testing)
   return true,'start returned '..tostring(result),true,true
 end
 
-function M.test(s,volume,log)
+function M.test(s,volume,log,boost)
   if volume<=0 then
     if log then log('Configured volume is 0. Using 0.65 for this test only') end
     volume=.65
   end
-  return M.play(s,volume,log,true)
+  return M.play(s,volume,log,true,boost)
 end
 
 return M

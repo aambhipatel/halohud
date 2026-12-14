@@ -1,6 +1,6 @@
 # HaloHUD for Assetto Corsa
 
-**Version 1.12.0 · Assetto Corsa + CSP · MIT**
+**Version 1.13.0 · Assetto Corsa + CSP · MIT**
 
 An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws a curved teal-and-navy HUD around the cockpit view using a CSP Lua app and original artwork.
 
@@ -25,7 +25,7 @@ The HUD targets a single screen. It uses screen-space projection: it has no true
 
 ### Install or upgrade
 
-Close Assetto Corsa before installing. When upgrading, back up your existing `apps/lua/HaloHUD/config.ini` and restore it afterward to keep your settings. Missing settings receive defaults.
+Close Assetto Corsa before installing. **Install updates over the existing folder** to keep your settings and sounds. A clean install that deletes the app folder also deletes your local files. HaloHUD creates `config.ini` from [defaults.ini](apps/lua/HaloHUD/defaults.ini) on first launch. Existing settings take precedence and new options use their defaults.
 
 #### Content Manager installation (recommended — easiest)
 
@@ -40,7 +40,7 @@ If Content Manager does not recognize the package, use the manual method below.
 
 1. Extract `HaloHUD-install.zip`, or locate this project's [apps](apps/) folder.
 2. Copy the `apps` folder into the Assetto Corsa installation root. The resulting path must be `assettocorsa/apps/lua/HaloHUD/manifest.ini`.
-3. When upgrading, replace the Lua files **and** assets, then restore your saved `config.ini`.
+3. Merge the folders and replace the packaged files. Leave your local `config.ini` in place.
 4. Enable Lua apps in Content Manager if needed, start a session and open **HaloHUD controls** from the app sidebar.
 
 Do not install `docs`, `source`, `tests` or previews into the game. The app does not edit car files.
@@ -49,7 +49,7 @@ Do not install `docs`, `source`, `tests` or previews into the game. The app does
 
 With the in-game cursor visible, left-drag the HUD from its body. Double-click the HUD to reset its position. Turn on **General → Lock HUD position** to prevent both actions. The **HUD** tab also offers scale, offsets, curvature and individual panel scales. Under **HUD → Elements**, you can hide the leaderboard, center speedometer and gauges, or right aero/gear/RPM panel independently. The remaining zones stay in place.
 
-Edits auto-save to [config.ini](apps/lua/HaloHUD/config.ini) after 0.4 seconds without changes. For dragging, the timer starts when you release. **Save config.ini** writes immediately, and **Reload config.ini** reads external edits. Section resets ask for confirmation.
+Edits auto-save to `config.ini` after 0.4 seconds without changes. For dragging, the timer starts when you release. **Save config.ini** writes immediately, and **Reload config.ini** reads external edits. Section resets ask for confirmation.
 
 For example, edit these keys in the existing `[HUD]` section, then reload:
 
@@ -69,7 +69,7 @@ In a session, turn on **General → Debug Mode**, then enable **Advanced → Dia
 
 ### Optional DRS chime
 
-Copy your own WAV into `<Assetto Corsa>/apps/lua/HaloHUD/sounds/`. The default filename is `drs_chime.wav`. Open **HaloHUD controls → DRS Chime**, enable the cue, and set the volume. The **Sound file** picker lists WAVs found at load. Use **Reload config.ini** after adding or replacing a file. Press **Test chime** to check playback. For logs and cue diagnostics, turn on **Debug Mode** in General, then **DRS debug logging** under Advanced → Diagnostics. Start with a 100–300 ms, 16-bit PCM mono WAV at 44.1 kHz with no leading silence. See the [DRS settings and audio notes](docs/USER-GUIDE.md#drs-entry-chime) for configuration and [in-game checks](docs/TESTING.md#drs-chime-manual-test-plan).
+Copy your own WAV into `<Assetto Corsa>/apps/lua/HaloHUD/sounds/`. The default filename is `drs_chime.wav`. Open **HaloHUD controls → DRS Chime**, enable the cue, and set the volume. The **Sound file** picker lists WAVs found at load. Use **Reload config.ini** after adding or replacing a file. Press **Test chime** to check playback. For logs and cue diagnostics, turn on **Debug Mode** in General, then **DRS debug logging** under Advanced → Diagnostics. Start with a 44.1 kHz, 16-bit PCM mono WAV. For a clearer onboard cue, use a 2–3 kHz tone about 150–250 ms long without leading silence and peak-normalize it to about −1 dBFS. Start with Boost at 100% for a normalized file. Boost goes up to 300% for quieter files and excessive gain can clip. See the [DRS settings and audio notes](docs/USER-GUIDE.md#drs-entry-chime) for configuration and [in-game checks](docs/TESTING.md#drs-chime-manual-test-plan).
 
 ## Development
 
@@ -152,7 +152,15 @@ The Formula Ultra profile uses available live powertrain data for the exact car 
 
 ## Changelog
 
-Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.12.0. Documentation and publishing changes are tracked separately.
+Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.13.0. Documentation and publishing changes are tracked separately.
+
+### 1.13.0 — Adaptive RPM scale, DRS chime boost and saved settings
+
+- The RPM bar now follows the player car's limiter across vehicle models. It retries unavailable readings, falls back to engine.ini or configured values, and adjusts tick labels and fill to the selected range. The red warning starts at 90%.
+- Added a 100–300% Boost slider for both live DRS chimes and Test chime. It defaults to 100%. The README includes WAV preparation tips for onboard driving.
+- Fixed HUD position jumps during session restarts. HaloHUD skips invalid window sizes, cancels interrupted drags and saves mouse movement only on release.
+- Updates now preserve your existing config.ini when installed over the app folder. First launch creates it from defaults.ini, and missing settings use built-in defaults.
+- Expanded Debug Mode logging for limiter selection, peak RPM, HUD positioning and settings changes. Added regression tests and in-game checks for these changes.
 
 ### 1.12.0 — Independent HUD zone visibility
 

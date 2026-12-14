@@ -32,7 +32,7 @@ Install in an offline session first. Record AC version, CSP build, car/mod versi
 | Actual halo camera | Camera clears the mesh, sees nose/front wheels, 70–75° starting FOV; scale/Y/curve align with the car. | [ ] |
 | Live speed | At standstill, 100 km/h and high speed, primary/secondary rounded speeds agree with Python `ac.getCarState(0, acsys.CS.SpeedKMH)` and the game. | [ ] |
 | MPH-first | `UNITS=MPH` swaps the values and their unit labels correctly. | [ ] |
-| RPM | `rpm` equals Python `acsys.CS.RPM`; bar occupies `clamp(rpm/RPM_MAX)` of configured range. | [ ] |
+| RPM | `rpm` equals Python `acsys.CS.RPM`; bar fills proportionally to the selected limiter. | [ ] |
 | Gears | CSP 0=N, -1=R and forward numbers agree with the car. Python Shared Memory/CS gear encodings may be offset; normalize before comparison. | [ ] |
 | Pedals | Controls' raw values agree with Python `acsys.CS.Brake` / `Gas`; graphic damping is 70 ms time constant. Both columns fill bottom-up. | [ ] |
 | Standard KERS car | Charge matches CSP `kersCharge`; deploy indicator follows `kersInput`; recharge follows `kersCharging`. | [ ] |
@@ -145,7 +145,7 @@ Earlier sections document historical behavior; this version's fixed RPM threshol
 - [x] Inactive BOOST and plain OVERTAKE have separate grey outlines/fills; active BOOST retains green. Lua aero logic remains unchanged.
 - [x] Animation HTML JavaScript smoke test covers opposite rotation directions, exact active line lengths, reverse transition, duration control and scrubbing. The preview is not an engine integration test or an implemented Lua feature.
 - [x] User approved revised parallel-rotation HTML; implemented in Lua v1.5.
-- [ ] Confirm grey box readability and the 11,000 RPM threshold in AC.
+- [ ] Confirm grey box readability and use the adaptive RPM checks below for the current threshold.
 
 
 Aero preview revision 2 supersedes the opposite-rotation study. JavaScript tests verify both clockwise angles, exact endpoints, reverse activation, position/velocity continuity at a mid-transition toggle, and nonintersecting line capsules at 1,001 scrubbed phases. Minimum stroke clearance is 8.57 design pixels. Lua animation remains unimplemented pending review.
@@ -196,7 +196,8 @@ Earlier CLEAR TRACK race behavior and battery-outline descriptions are historica
 - [ ] During a drag, confirm that mouse movement neither moves the camera nor clicks another app, including if you release over it. Repeat at a different overall and panel scale, curvature, and CSP UI scale. Try all four screen edges.
 - [ ] Hold the drag for more than 0.4 seconds, then release. Check that config.ini gets the final position after release and that offsets persist after restarting the session.
 - [ ] Double-click an unlocked HUD. Both offsets should return to 0 px. Turn on **Lock HUD position** and verify that neither drag nor double-click moves it. Restart and verify the lock persists.
-- [ ] Use Ctrl+H mid-drag. The HUD should hide, keep the last position, and require a new press when shown again.
+- [ ] Use Ctrl+H mid-drag. The HUD should hide, return to its last committed position, and require a new press when shown again.
+- [ ] Set distinct nonzero X/Y offsets and turn on Debug Mode. Restart from inside the same started session five times. Verify the HUD stays put when the view returns, and compare both saved offsets before and after. Repeat once with a drag held through restart to confirm the preview is discarded. Check [HaloHUD layout] log lines for the viewport, requested and displayed offsets, clamp limits and settings writes.
 
 Offline tests verify projected bounds, scale conversion, clamping, debounced saves, overlap checks, double-click and migration against mocked input. Cursor availability, camera input, window routing and DPI still need these in-game checks.
 
@@ -244,7 +245,7 @@ Turn on **General → Debug Mode** and **Advanced → Diagnostics → DRS debug 
 | No readable `drs_zones.ini` | Log edge-only mode once. A clean moving false-to-true edge can play. Verify continuously available and pit/stationary free-use cases stay quiet. |
 | Missing or unreadable WAV | Select a missing or invalid file and reload. See a single file warning and debug error while normal HUD rendering continues. |
 | Choose a different WAV | Place two WAVs in `sounds/`, reload, and select the second file. Verify it is heard at the next eligible edge and the choice persists after reopening. |
-| Camera, volume and retrigger | Try cockpit and exterior cameras, adjust HaloHUD and AC Master volume separately, and verify the behavior with your build. Each trigger starts a fresh one-shot. Click **Test chime** at least 10 times, including rapid clicks, and confirm that each one starts without a load error. |
+| Camera, volume and retrigger | On the onboard camera at similar RPM, compare 50% and 100% volume at 100%, 200% and 300% Boost. Check for audible clipping and compare with the exterior camera. Vary AC Master and engine volume separately to test mixer behavior on your build. Each trigger starts a fresh one-shot. Click **Test chime** at least 10 times, including rapid clicks, and confirm that each one starts without a load error. |
 
 Run `lua tests/test_drs_zone_math.lua` from the project root for the standalone wraparound and boundary tests. The Python suite also runs this script in a Lua 5.1 runtime with no CSP dependency. Mocked integration tests verify eligibility, repeat suppression, classification, file loading and selection. Native audio timing, codec support and mixer behavior require an in-game check.
 
@@ -265,6 +266,18 @@ Then enable **Test cue when DRS opens** and activate DRS. This diagnostic substi
 
 For a spline-mode check at Las Vegas, select **Zone entry (spline)** and cross a `START` moving forward. Repeat in **DRS availability (auto)** with `f1_2020_mercedes` and debug logging enabled. Confirm leaving and entering `ZONE_1` changes availability without a false free-use classification caused by stopping inside the zone. With the car in `DRS_FORCE_ON` and the selector set to auto, expect the same spline behavior. For volume, compare `AudioEvent gain` and any `gain restore/readback` line across identical button presses from the same camera. Audible loudness still needs an in-game comparison.
 
+
+## Adaptive RPM checks
+
+- [ ] Enable Debug Mode and the right zone. Test at least three cars with different limits, including f1_2020_mercedes, a lower-revving road car and a third car with a different limiter. Record the [HaloHUD RPM] candidates, selected source and applied maximum for each.
+- [ ] Switch cars between sessions and restart in place. Confirm the endpoint updates when physics becomes available, even after an initially missing or zero reading. Change camera focus and confirm both RPM and scale follow player 0.
+- [ ] Compare idle, half-limit and limiter RPM with the projected bar endpoint. At 90% the fill turns red. At exactly the selected limit the fill should reach the last tick. Check the peak and limiter flag in the log. A cycling rev cut can produce samples below the exact threshold.
+- [ ] On a car with a longer power curve, confirm the live limiter wins over the curve endpoint. Confirm the display uses clean labels and the correct final value in thousands.
+
+## Upgrade checks
+
+- [ ] Install over an existing HaloHUD folder with a customized config.ini and sound. Confirm both files survive extraction byte for byte. Start a session and check the saved offsets, theme and sound. Verify missing options use defaults.
+- [ ] Install into an empty folder and start a session. Verify config.ini is created from defaults.ini. Change a setting, let it save, then install the same update again and confirm the setting persists.
 
 ## Controls window checklist
 

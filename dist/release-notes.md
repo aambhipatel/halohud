@@ -1,3 +1,5 @@
-- Added separate visibility switches for the leaderboard, center speedometer and gauges, and right powertrain panel.
-- Added direct HUD dragging, a position lock, and double-click to reset the offsets.
-- Redesigned the controls and added a Debug Mode that preserves saved diagnostics and car overrides.
+- The RPM bar now follows the player car's limiter across vehicle models. It retries unavailable readings, falls back to engine.ini or configured values, and adjusts tick labels and fill to the selected range. The red warning starts at 90%.
+- Added a 100–300% Boost slider for both live DRS chimes and Test chime. It defaults to 100%. The README includes WAV preparation tips for onboard driving.
+- Fixed HUD position jumps during session restarts. HaloHUD skips invalid window sizes, cancels interrupted drags and saves mouse movement only on release.
+- Updates now preserve your existing config.ini when installed over the app folder. First launch creates it from defaults.ini, and missing settings use built-in defaults.
+- Expanded Debug Mode logging for limiter selection, peak RPM, HUD positioning and settings changes. Added regression tests and in-game checks for these changes.

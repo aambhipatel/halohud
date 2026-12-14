@@ -45,106 +45,6 @@ return M
 
 ````
 
-## apps/lua/HaloHUD/config.ini
-
-````ini
-; All offsets are 1920x1080 design pixels. Sliders and mouse dragging apply instantly and auto-save.
-[HUD]
-; All in-game controls auto-save after 0.4 seconds idle; Save writes immediately.
-; Debug Mode gates diagnostics without clearing their saved settings.
-DEBUG_MODE = 0
-PROFILE_CPU = 0
-; Place your own WAV in apps/lua/HaloHUD/sounds/. Reload config after adding files.
-DRS_CHIME_ENABLED = 0
-DRS_TRIGGER_MODE = AUTO
-DRS_CHIME_VOLUME = 0.65
-DRS_SOUND = drs_chime.wav
-DRS_COOLDOWN_SECONDS = 1.5
-DRS_ACTIVATION_MARGIN_M = 40
-DRS_FREE_USE_SECONDS = 2
-; Comma- or space-separated car folder IDs. Force-off wins conflicts.
-DRS_FORCE_ON =
-DRS_FORCE_OFF =
-DEBUG_DRS = 0
-DEBUG_DRS_ACTIVE_CHIME = 0
-AERO_ANIMATION_MS = 420
-; N/R pulse takes twice this duration, with 30% enlargement.
-GEAR_ANIMATION_MS = 260
-LEADERBOARD_ANIMATION_MS = 450
-ENABLED = 1
-LOCK_HUD_POSITION = 0
-SCALE = 1.0
-X_OFFSET = 0
-Y_OFFSET = 0
-; 0 = flat ribbon, 1 = reference bend; supported 0..1.6.
-CURVE = 1.0
-OPACITY = 0.95
-; KMH or MPH; both are always displayed, this picks the upper value.
-UNITS = KMH
-; FULL = surname, CODE = first 3 letters; long names shrink to fit.
-DRIVER_NAMES = FULL
-; TEAL, ICE or AMBER; navy glass remains navy.
-THEME = TEAL
-; AUTO = live when possible, ON = force synthetic with Debug Mode, OFF = hide if no car.
-DEMO = AUTO
-; HUD remains visible independently of the controls window.
-; Pedals only: exponential time constant in milliseconds. Speed/RPM are unsmoothed.
-PEDAL_DAMPING_MS = 70
-; Fixed 0..15 x1000 RPM scale, adjustable for cars outside this range.
-RPM_MAX = 15000
-; 8..32 strips per panel, not per glyph. Default balances smoothness and cost.
-CURVE_STRIPS = 12
-
-; Live per-region scales, clamped 0.5..1.5. Regions reflow to prevent overlap.
-LEFT_SCALE = 1.0
-DIAL_SCALE = 1.0
-MODULE_SCALE = 1.0
-RIGHT_SCALE = 1.0
-SHOW_LEFT_ZONE = 1
-SHOW_CENTER_ZONE = 1
-SHOW_RIGHT_ZONE = 1
-OUTER_ARC = 0
-; Charge fraction per second: 0.10 = ten percentage points per second.
-RECOVERY_MAX_RATE = 0.10
-; Unchanged charge is sampled over this window before declaring it unmeasurable.
-RECOVERY_WINDOW_MS = 250
-ENERGY_DAMPING_MS = 70
-; BRAKE or EMPTY, only when charging and charge rate cannot be measured.
-RECOVERY_FALLBACK = BRAKE
-; DRS_OR_P2P (default), DRS, or EMPTY: non-KERS deploy fallback.
-NO_KERS_DEPLOY = DRS_OR_P2P
-; p2pStatus active encoding is not documented in the SDK. -1 disables P2P.
-; Set only to an active status value verified for your car; no value is guessed.
-P2P_ACTIVE_STATUS = -1
-GEAR_COUNT = 8
-REV_LIMIT_RPM = 0
-
-[CAR_PROFILE_FORMULA_ULTRA_26]
-ENABLED = 1
-CAR_ID = formula_ultra_26
-; The following strings are from ui/ui_car.json (UI claims, not physics data).
-NAME = Formula Ultra 2026
-CLASS = race
-UI_BHP = 950 bhp
-UI_TORQUE = 575Nm
-UI_WEIGHT = 768kg*
-UI_TOP_SPEED = 350+km/h
-UI_ACCELERATION = 2s 0-100
-UI_POWER_WEIGHT = 0.81 kg/hp
-; extension/ext_config.ini, not inferred from a filename.
-DISPLAY_MESH = LCD
-DISPLAY_SCRIPT = SF24_Display_script.lua
-; data.acd was NOT opened/unpacked. -1 = unknown / no numeric override.
-; Live car.rpmLimiter and car.gearCount are used only for this exact car ID.
-USE_LIVE_POWERTRAIN = 1
-RPM_MAX = -1
-REV_LIMIT_RPM = -1
-GEARS = -1
-RECOVERY_MAX_RATE = -1
-BATTERY_CAPACITY_KJ = -1
-
-````
-
 ## apps/lua/HaloHUD/controls.lua
 
 ````lua
@@ -347,7 +247,8 @@ local function drsSettings(view)
   slider(view,'drsVolume','##chimeVolume','Chime volume','Sets the cue volume from 0 to 100%. Default: 65%.','%.0f%%',100,ui.availableSpaceX()-buttonWidth-8)
   ui.sameLine()
   if ui.button('Test chime') then view.testChime() end
-  tooltip('Plays the selected file now. At zero volume, this test uses 65%.')
+  tooltip('Plays the selected file now. At zero volume, this test uses 65% before boost.')
+  slider(view,'drsBoost','##chimeBoost','Boost','Multiplies chime volume. Default: 100%. High boost can clip. A WAV normalized to about -1 dBFS with a 150–250 ms tone can be easier to hear.', '%.0f%%',100)
   ui.textWrapped('Sound file')
   tooltip('Lists WAV files from HaloHUD/sounds/. Reload config.ini to scan again. Default: drs_chime.wav.')
   ui.setNextItemWidth(width())
@@ -483,7 +384,7 @@ M.sections={
   elements={'showLeft','showCenter','showRight','outerArc'},
   appearance={'units','names','theme','opacity'},
   animations={'leaderboardDuration','gearDuration','aeroDuration'},
-  sound={'drsEnabled','drsVolume','drsSound','drsTriggerMode'},
+  sound={'drsEnabled','drsVolume','drsBoost','drsSound','drsTriggerMode'},
   overrides={'drsForceOn','drsForceOff'},
   tuning={'drsCooldown','drsMargin','drsFreeSeconds'},
   diagnostics={'demo','profileCPU','debugDRS','debugDRSActive'}
@@ -491,7 +392,7 @@ M.sections={
 
 function M.reset(section,schema,set)
   for _,key in ipairs(M.sections[section]) do
-    set(key,schema[key][2])
+    set(key,schema[key][2],'reset '..section)
   end
 end
 
@@ -632,6 +533,108 @@ function M.status(cache,sound,file,count,car,classification,on,off,mode,reason)
 end
 
 return M
+
+````
+
+## apps/lua/HaloHUD/defaults.ini
+
+````ini
+; All offsets are 1920x1080 design pixels. Sliders and mouse dragging apply instantly and auto-save.
+[HUD]
+; All in-game controls auto-save after 0.4 seconds idle; Save writes immediately.
+; Debug Mode gates diagnostics without clearing their saved settings.
+DEBUG_MODE = 0
+PROFILE_CPU = 0
+; Place your own WAV in apps/lua/HaloHUD/sounds/. Reload config after adding files.
+DRS_CHIME_ENABLED = 0
+DRS_TRIGGER_MODE = AUTO
+DRS_CHIME_VOLUME = 0.65
+; Linear multiplier applied once to chime volume. High boost can clip.
+DRS_CHIME_BOOST = 1.0
+DRS_SOUND = drs_chime.wav
+DRS_COOLDOWN_SECONDS = 1.5
+DRS_ACTIVATION_MARGIN_M = 40
+DRS_FREE_USE_SECONDS = 2
+; Comma- or space-separated car folder IDs. Force-off wins conflicts.
+DRS_FORCE_ON =
+DRS_FORCE_OFF =
+DEBUG_DRS = 0
+DEBUG_DRS_ACTIVE_CHIME = 0
+AERO_ANIMATION_MS = 420
+; N/R pulse takes twice this duration, with 30% enlargement.
+GEAR_ANIMATION_MS = 260
+LEADERBOARD_ANIMATION_MS = 450
+ENABLED = 1
+LOCK_HUD_POSITION = 0
+SCALE = 1.0
+X_OFFSET = 0
+Y_OFFSET = 0
+; 0 = flat ribbon, 1 = reference bend; supported 0..1.6.
+CURVE = 1.0
+OPACITY = 0.95
+; KMH or MPH; both are always displayed, this picks the upper value.
+UNITS = KMH
+; FULL = surname, CODE = first 3 letters; long names shrink to fit.
+DRIVER_NAMES = FULL
+; TEAL, ICE or AMBER; navy glass remains navy.
+THEME = TEAL
+; AUTO = live when possible, ON = force synthetic with Debug Mode, OFF = hide if no car.
+DEMO = AUTO
+; HUD remains visible independently of the controls window.
+; Pedals only: exponential time constant in milliseconds. Speed/RPM are unsmoothed.
+PEDAL_DAMPING_MS = 70
+; Fallback display range when neither live nor file limiter is available.
+RPM_MAX = 15000
+; 8..32 strips per panel, not per glyph. Default balances smoothness and cost.
+CURVE_STRIPS = 12
+
+; Live per-region scales, clamped 0.5..1.5. Regions reflow to prevent overlap.
+LEFT_SCALE = 1.0
+DIAL_SCALE = 1.0
+MODULE_SCALE = 1.0
+RIGHT_SCALE = 1.0
+SHOW_LEFT_ZONE = 1
+SHOW_CENTER_ZONE = 1
+SHOW_RIGHT_ZONE = 1
+OUTER_ARC = 0
+; Charge fraction per second: 0.10 = ten percentage points per second.
+RECOVERY_MAX_RATE = 0.10
+; Unchanged charge is sampled over this window before declaring it unmeasurable.
+RECOVERY_WINDOW_MS = 250
+ENERGY_DAMPING_MS = 70
+; BRAKE or EMPTY, only when charging and charge rate cannot be measured.
+RECOVERY_FALLBACK = BRAKE
+; DRS_OR_P2P (default), DRS, or EMPTY: non-KERS deploy fallback.
+NO_KERS_DEPLOY = DRS_OR_P2P
+; p2pStatus active encoding is not documented in the SDK. -1 disables P2P.
+; Set only to an active status value verified for your car; no value is guessed.
+P2P_ACTIVE_STATUS = -1
+GEAR_COUNT = 8
+REV_LIMIT_RPM = 0
+
+[CAR_PROFILE_FORMULA_ULTRA_26]
+ENABLED = 1
+CAR_ID = formula_ultra_26
+; The following strings are from ui/ui_car.json (UI claims, not physics data).
+NAME = Formula Ultra 2026
+CLASS = race
+UI_BHP = 950 bhp
+UI_TORQUE = 575Nm
+UI_WEIGHT = 768kg*
+UI_TOP_SPEED = 350+km/h
+UI_ACCELERATION = 2s 0-100
+UI_POWER_WEIGHT = 0.81 kg/hp
+; extension/ext_config.ini, not inferred from a filename.
+DISPLAY_MESH = LCD
+DISPLAY_SCRIPT = SF24_Display_script.lua
+; data.acd was NOT opened/unpacked. -1 = unknown / no numeric override.
+; The profile controls gear count and optional RPM overrides for this car.
+USE_LIVE_POWERTRAIN = 1
+RPM_MAX = -1
+REV_LIMIT_RPM = -1
+GEARS = -1
+RECOVERY_MAX_RATE = -1
+BATTERY_CAPACITY_KJ = -1
 
 ````
 
@@ -784,8 +787,10 @@ local function playbackFailure(s,status,detail,log)
   return message
 end
 
-function M.play(s,volume,log,testing)
-  if volume<=0 then return false,'volume muted' end
+function M.play(s,volume,log,testing,boost)
+  boost=math.max(1,math.min(3,boost or 1))
+  local gain=math.max(0,math.min(1,volume))*boost
+  if gain<=0 then return false,'volume muted' end
   if not s.file then return false,s.status end
   if not (ac.AudioEvent and ac.AudioEvent.fromFile) then return false,'File audio API unavailable' end
 
@@ -809,10 +814,10 @@ function M.play(s,volume,log,testing)
     event.cameraInteriorMultiplier=1
     event.cameraExteriorMultiplier=1
     event.cameraTrackMultiplier=1
-    event.volume=volume
+    event.volume=gain
     return event.volume
   end
-  if log then log('Requested AudioEvent.volume='..tostring(volume)) end
+  if log then log(string.format('Requested AudioEvent.volume=%g (slider=%g, boost=%g)',gain,volume,boost)) end
   local set,before=call(log,'AudioEvent.volume assignment/readback',setGain)
   if not set then
     return false,playbackFailure(s,'AudioEvent gain configuration failed',before,log),true,false
@@ -829,10 +834,10 @@ function M.play(s,volume,log,testing)
   if log then
     if gainOK then
       log(string.format('AudioEvent gain | requested=%s | pre-start=%s | post-start=%s | camera multipliers=%s,%s,%s',
-        tostring(volume),tostring(before),tostring(after),tostring(interior),tostring(exterior),tostring(track)))
+        tostring(gain),tostring(before),tostring(after),tostring(interior),tostring(exterior),tostring(track)))
     else log('AudioEvent post-start readback pcall=false error='..tostring(after)) end
   end
-  if gainOK and (type(after)~='number' or math.abs(after-volume)>1e-6 or interior~=1 or exterior~=1 or track~=1) then
+  if gainOK and (type(after)~='number' or math.abs(after-gain)>1e-6 or interior~=1 or exterior~=1 or track~=1) then
     call(log,'AudioEvent gain restore/readback',setGain)
   end
   s.testing=testing==true
@@ -841,12 +846,12 @@ function M.play(s,volume,log,testing)
   return true,'start returned '..tostring(result),true,true
 end
 
-function M.test(s,volume,log)
+function M.test(s,volume,log,boost)
   if volume<=0 then
     if log then log('Configured volume is 0. Using 0.65 for this test only') end
     volume=.65
   end
-  return M.play(s,volume,log,true)
+  return M.play(s,volume,log,true,boost)
 end
 
 return M
@@ -1266,10 +1271,12 @@ return {["labels"]={["texture"]="assets/labels.png",["cap"]=52,["glyphs"]={["32"
 ## apps/lua/HaloHUD/HaloHUD.lua
 
 ````lua
--- HaloHUD for Assetto Corsa 1.12.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.13.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
+local RPM=require('rpm_scale')
+local rpmContext={}
 local Renderer=require('renderer')
 local HUDDrag=require('hud_drag')
 local diagnostics={}
@@ -1302,10 +1309,6 @@ local function resetDRSSession()
   zoneDebugLogged=false
 end
 local drsSessionHook
-if ac.onSessionStart then
-  local ok,hook=pcall(ac.onSessionStart,resetDRSSession)
-  if ok then drsSessionHook=hook end
-end
 local state=Telemetry.new()
 local demoTime, rowTimer, previousMode = 0, 0, nil
 local enabled=false
@@ -1314,35 +1317,89 @@ local errorMessage=nil
 local statusMessage=nil
 local dirty,saveTimer=false,0
 local drag={}
+local waitingForViewport=false
+local pendingLegacyLock
+local function layoutLog(reason,screen)
+  if not (cfg and cfg.debugMode and ac.log) then return end
+  local b=renderer and renderer.drag
+  local size=screen or (ac.getUI() or {}).windowSize
+  local message=string.format('%s | requested X/Y=%g,%g | viewport=%s,%s | last fit=%s,%s | drag=%s | preview=%s,%s | locked=%s | pending save=%s',
+    reason,cfg.x,cfg.y,tostring(size and size.x),tostring(size and size.y),tostring(oldWidth),tostring(oldHeight),
+    tostring(drag.startX~=nil),tostring(drag.previewX),tostring(drag.previewY),tostring(cfg.lockHUD),tostring(dirty))
+  if b then
+    message=message..string.format(' | scale=%g | limits X=[%g,%g] Y=[%g,%g] | displayed X/Y=%g,%g',
+      b.scale,b.minX,b.maxX,b.minY,b.maxY,b.x,b.y)
+  end
+  pcall(ac.log,'[HaloHUD layout] '..message)
+end
+
+local function cancelDrag()
+  if drag.previewX~=nil then renderer=nil end
+  drag.startX,drag.previewX,drag.previewY,drag.doubleClick=nil,nil,nil,false
+end
+
+local function onSessionStart()
+  rpmContext={}
+  layoutLog('session start/restart before layout reset')
+  cancelDrag()
+  renderer=nil
+  oldWidth,oldHeight=nil,nil
+  waitingForViewport=false
+  layoutLog('session start/restart retained settings')
+  resetDRSSession()
+end
+if ac.onSessionStart then
+  local ok,hook=pcall(ac.onSessionStart,onSessionStart)
+  if ok then drsSessionHook=hook end
+end
+
 local function markDirty()
   dirty=true; saveTimer=0.4; statusMessage='Saving settings...'
-end
-local function finishDrag()
-  if drag.changed then markDirty() end
-  drag.startX,drag.changed=nil,false
 end
 local function saveConfig()
   local ok,err=pcall(Settings.save,__dirname..'/config.ini',cfg)
   dirty=not ok; saveTimer=ok and 0 or 2
+  if ok then pendingLegacyLock=nil end
   errorMessage=not ok and tostring(err) or nil
   statusMessage=ok and 'Saved config.ini.' or nil
+  layoutLog(ok and 'saved config.ini' or 'config.ini save failed')
 end
 ac.onRelease(function()
-  finishDrag()
+  cancelDrag()
   if cfg and dirty then saveConfig() end
   DRSAudio.dispose(drsAudio)
   drsSessionHook=nil
 end)
 
 local function loadConfig()
+  rpmContext={}
+  local initial=cfg==nil
   local migratedLock
-  cfg,migratedLock=Settings.read(ac.INIConfig.load(__dirname..'/config.ini'))
+  local path=__dirname..'/config.ini'
+  -- A merge install only replaces defaults.ini. Never overwrite an existing
+  -- config, even if another process creates it between the check and copy.
+  local missing=not io.fileExists(path)
+  if missing then
+    local ok,copied=pcall(io.copyFile,__dirname..'/defaults.ini',path,true)
+    missing=not (ok and copied) and not io.fileExists(path)
+  end
+  local ini=ac.INIConfig.load(missing and __dirname..'/defaults.ini' or path)
+  cfg,migratedLock=Settings.read(ini,not initial)
+  if migratedLock then
+    pendingLegacyLock=cfg.lockHUD
+  elseif pendingLegacyLock~=nil then
+    if ini:get('HUD','LOCK_HUD_POSITION','')=='' then cfg.lockHUD=pendingLegacyLock
+    else pendingLegacyLock=nil end
+  end
   enabled=cfg.enabled
   Settings.diagnostics(cfg,diagnostics)
   dirty=false; saveTimer=0
-  if migratedLock then markDirty() end
-  renderer=nil; activeCfg=nil; rowTimer=0; errorMessage=nil
-  drag.startX,drag.changed,drag.doubleClick=nil,false,false
+  if pendingLegacyLock~=nil then markDirty() end
+  cancelDrag()
+  renderer=nil; activeCfg=nil; rowTimer=0
+  errorMessage=missing and 'Could not create config.ini. Using defaults.' or nil
+  oldWidth,oldHeight=nil,nil
+  layoutLog(migratedLock and 'loaded config.ini and migrated legacy lock' or 'loaded config.ini')
   DRSChime.reset(drs)
   DRSChime.resetTrace(drs)
   if diagnostics.drsLog then drsLog('state reset: config loaded') end
@@ -1404,7 +1461,7 @@ local function updateDRS(dt,sim,car,carID,mode)
       local activeTest=diagnostics.activeCue
       if activeTest and fire then DRSChime.status(drs,'normal cue disabled by active-edge diagnostic',debug,true) end
       if (activeTest and drs.activeRise) or (not activeTest and fire) then
-        local played,result,valid,started=DRSAudio.play(drsAudio,cfg.drsVolume,debug)
+        local played,result,valid,started=DRSAudio.play(drsAudio,cfg.drsVolume,debug,false,cfg.drsBoost)
         if debug then
           debug('chime fired | playback='..tostring(played)..' | fresh valid='..tostring(valid)
             ..' | start succeeded='..tostring(started)..' | trigger='..(activeTest and 'debug drsActive' or DRSChime.triggerMode(cfg,override)=='SPLINE' and 'spline START' or 'drsAvailable')..' | '..result)
@@ -1425,9 +1482,57 @@ local function updateDRS(dt,sim,car,carID,mode)
   end
 end
 
+local function readEngineLimit()
+  return ac.INIConfig.carData(0,'engine.ini'):get('ENGINE_DATA','LIMITER',0)
+end
+
+local function rpmSettings(dt,sim,car,id,mode)
+  local session=sim and sim.currentSessionIndex
+  local focus=sim and sim.focusedCar
+  local ctx=rpmContext
+  if ctx.id~=id or ctx.session~=session or ctx.focus~=focus or ctx.mode~=mode then
+    ctx={id=id,session=session,focus=focus,mode=mode,peak=0,retry=0}
+    rpmContext=ctx
+  end
+  -- Only cache a valid file reading. Live telemetry is sampled every update.
+  if car and id~='' and not RPM.valid(ctx.engine) then
+    ctx.retry=ctx.retry-dt
+    if ctx.retry<=0 and ac.INIConfig.carData then
+      local ok,value=pcall(readEngineLimit)
+      ctx.engine=ok and value or nil
+      ctx.retry=1
+    end
+  end
+  local effective=Settings.effective(cfg,id,car,ctx.engine)
+  if cfg.debugMode and ac.log then
+    if ctx.source~=effective.rpmSource or ctx.limit~=effective.rpmMax then
+      local p=cfg.carProfile
+      ac.log(string.format('[HaloHUD RPM] car=%s player=0 focus=%s session=%s physics=%s rpmLimiter=%s engine.ini=%s profileActive=%s profileMax=%s profileLimit=%s HUDLimit=%s HUDMax=%s chosen=%s source=%s dialMax=%s',
+        id,tostring(focus),tostring(session),tostring(car and car.physicsAvailable),tostring(car and car.rpmLimiter),
+        tostring(ctx.engine),tostring(effective.profileActive),tostring(p.rpmMax),tostring(p.revLimit),
+        tostring(cfg.revLimit),tostring(cfg.rpmMax),tostring(effective.revLimit),effective.rpmSource,tostring(effective.rpmMax)))
+      ctx.source,ctx.limit=effective.rpmSource,effective.rpmMax
+    end
+    if car and mode=='live' then
+      local rpm=car.rpm or 0
+      ctx.peak=math.max(ctx.peak,rpm)
+      local hit=car.isEngineLimiterOn or rpm>=effective.rpmMax
+      if hit and not ctx.hit then
+        ac.log(string.format('[HaloHUD RPM] car=%s player=0 live=%g peak=%g dialMax=%g isEngineLimiterOn=%s',
+          id,rpm,ctx.peak,effective.rpmMax,tostring(car.isEngineLimiterOn)))
+        ctx.hit=true
+      elseif not hit and rpm<effective.rpmMax*.97 then ctx.hit=false end
+    end
+  else
+    ctx.source=nil
+    ctx.hit=false
+  end
+  return effective
+end
+
 local function updateTelemetry(dt,sim,car,carID,mode)
   demoTime=demoTime+math.max(0,dt)
-  local effective=Settings.effective(cfg,carID,car)
+  local effective=rpmSettings(dt,sim,car,carID,mode)
   if not activeCfg or effective.rpmMax~=activeCfg.rpmMax or effective.revLimit~=activeCfg.revLimit
     or effective.gearCount~=activeCfg.gearCount then renderer=nil end
   activeCfg=effective
@@ -1471,8 +1576,7 @@ function script.update(dt)
   if drag.startX then
     local uiState=ac.getUI()
     if uiState.appsHidden or uiState.uiHidden then
-      finishDrag()
-      drag.doubleClick=false
+      cancelDrag()
     end
   end
   -- Run persistence even when the HUD is disabled or controls are closed.
@@ -1494,8 +1598,11 @@ end
 
 local function fitRenderer(screen)
   if not renderer or oldWidth~=screen.x or oldHeight~=screen.y then
-    renderer=Renderer.new(activeCfg or cfg,screen.x,screen.y)
+    local resized=oldWidth~=screen.x or oldHeight~=screen.y
+    renderer=Renderer.new(activeCfg or cfg,screen.x,screen.y,drag.previewX,drag.previewY)
     oldWidth,oldHeight=screen.x,screen.y
+    if resized or waitingForViewport then layoutLog('fitted viewport',screen) end
+    waitingForViewport=false
   end
 end
 
@@ -1534,16 +1641,30 @@ local function dragHUD(uiState)
   local b=renderer.drag
   if drag.startX then
     ui.captureMouse()
-    if valid then
-      local dx,dy=mouse.x-drag.startX,mouse.y-drag.startY
-      if drag.changed or dx~=0 or dy~=0 then
-        drag.doubleClick=false
-        local x,y=HUDDrag.offset(b,drag.x,drag.y,dx,dy)
-        if moveHUD(x,y) then drag.changed=true end
+    local released=ui.mouseReleased()
+    if not valid or (not released and not ui.mouseDown()) then
+      cancelDrag()
+      return
+    end
+    local dx,dy=mouse.x-drag.startX,mouse.y-drag.startY
+    if drag.previewX~=nil or dx~=0 or dy~=0 then
+      drag.doubleClick=false
+      local x,y=HUDDrag.offset(b,drag.x,drag.y,dx,dy)
+      if dx==0 and dy==0 then x,y=cfg.x,cfg.y end
+      if x~=drag.previewX or y~=drag.previewY then
+        drag.previewX,drag.previewY=x,y
+        renderer=nil
       end
     end
-    if not valid or ui.mouseReleased() or not ui.mouseDown() then
-      finishDrag()
+    if released then
+      local x,y=drag.previewX,drag.previewY
+      local doubleClick=drag.doubleClick
+      cancelDrag()
+      drag.doubleClick=doubleClick
+      if x~=nil and moveHUD(x,y) then
+        layoutLog('drag released')
+        markDirty()
+      end
       return
     end
     ui.setMouseCursor(ui.MouseCursor.ResizeAll)
@@ -1561,7 +1682,10 @@ local function dragHUD(uiState)
   if doubleClicked and drag.doubleClick then
     ui.captureMouse()
     drag.doubleClick=false
-    if moveHUD(Settings.schema.x[2],Settings.schema.y[2]) then markDirty() end
+    if moveHUD(Settings.schema.x[2],Settings.schema.y[2]) then
+      layoutLog('double-click position reset')
+      markDirty()
+    end
   elseif clicked then
     drag.startX,drag.startY=mouse.x,mouse.y
     drag.x,drag.y=b.x,b.y
@@ -1573,22 +1697,31 @@ local function dragHUD(uiState)
 end
 
 function script.drawHUD()
-  if not cfg or not enabled or previousMode=='empty' then finishDrag();drag.doubleClick=false;return end
+  if not cfg or not enabled or previousMode=='empty' then cancelDrag();return end
   local uiState=ac.getUI()
   -- CSP's own visibility flags follow Ctrl+H and global UI hiding.
-  if uiState.appsHidden or uiState.uiHidden then finishDrag();drag.doubleClick=false;return end
+  if not uiState or uiState.appsHidden or uiState.uiHidden then cancelDrag();return end
   local screen=uiState.windowSize
+  if not screen or not Renderer.validViewport(screen.x,screen.y) then
+    if not waitingForViewport then layoutLog('invalid viewport, skipping layout',screen) end
+    cancelDrag()
+    renderer=nil
+    waitingForViewport=true
+    return
+  end
+  if oldWidth~=screen.x or oldHeight~=screen.y then cancelDrag() end
   local start=diagnostics.profile and os.preciseClock() or 0
   fitRenderer(screen)
-  if not renderer.visible then finishDrag();drag.doubleClick=false;return end
+  if not renderer.visible then cancelDrag();return end
   -- The overlay never takes focus or covers other apps with an input window.
   ui.beginTransparentWindow('HaloHUD:overlay',vec2(0,0),screen,true,false)
   if not cfg.lockHUD and cfg.opacity>0 then
     dragHUD(uiState)
     fitRenderer(screen)
   else
-    finishDrag()
-    drag.doubleClick=false
+    local wasDragging=drag.previewX~=nil
+    cancelDrag()
+    if wasDragging then fitRenderer(screen) end
   end
   renderer.render(state)
   ui.endTransparentWindow()
@@ -1601,17 +1734,22 @@ end
 -- Controls call the same runtime actions regardless of which tab is visible.
 local Controls=require('controls')
 local controls
-local function setControl(key,value)
+local function setControl(key,value,source)
   if cfg[key]==value then return end
   cfg[key]=value
   if key=='showLeft' or key=='showCenter' or key=='showRight' then
     if activeCfg then activeCfg[key]=value end
     renderer=nil
+  elseif key=='x' or key=='y' then
+    cancelDrag()
+    renderer=nil
+    if activeCfg then activeCfg[key]=value end
+    layoutLog(source or 'offset control changed')
   elseif key=='enabled' then
     enabled=value
-    if not value then finishDrag();drag.doubleClick=false end
+    if not value then cancelDrag() end
   elseif key=='lockHUD' then
-    if value then finishDrag();drag.doubleClick=false end
+    if value then cancelDrag() end
   elseif key=='debugMode' or key=='debugDRS' or key=='debugDRSActive' or key=='demo' or key=='profileCPU' then
     local wasLogging,wasActiveCue,wasProfiling=diagnostics.drsLog,diagnostics.activeCue,diagnostics.profile
     Settings.diagnostics(cfg,diagnostics)
@@ -1628,7 +1766,7 @@ local function setControl(key,value)
   elseif key=='drsSound' then DRSAudio.select(drsAudio,value,diagnosticLog(),cfg.drsEnabled)
   elseif key=='drsForceOn' then forceOn=DRSChime.overrideList(value)
   elseif key=='drsForceOff' then forceOff=DRSChime.overrideList(value)
-  elseif key~='drsVolume' and key~='drsCooldown' and key~='drsMargin' and key~='drsFreeSeconds' then
+  elseif key~='drsVolume' and key~='drsBoost' and key~='drsCooldown' and key~='drsMargin' and key~='drsFreeSeconds' then
     renderer=nil
     if key=='names' then rowTimer=0 end
   end
@@ -1644,7 +1782,7 @@ end
 local function testChime()
   local debug=diagnosticLog()
   if debug then debug('Test chime | enabled='..tostring(cfg.drsEnabled)..' | configured volume='..tostring(cfg.drsVolume)) end
-  local played,result=DRSAudio.test(drsAudio,cfg.drsVolume,debug)
+  local played,result=DRSAudio.test(drsAudio,cfg.drsVolume,debug,cfg.drsBoost)
   if debug then debug('Test chime | playback='..tostring(played)..' | '..result) end
 end
 
@@ -1696,8 +1834,10 @@ local function drawControlTelemetry()
     local p=cfg.carProfile
     controlText(1,'%s | %s | %s | %s',p.name,p.class,p.bhp,p.weight)
     controlText(2,'Powertrain: %s',activeCfg.powertrainSource)
-    controlText(3,'RPM scale %.0f | limiter %.0f | gears %d',activeCfg.rpmMax,activeCfg.revLimit,activeCfg.gearCount)
     ui.textWrapped('Packed car data not exported: battery capacity, recovery calibration and camera remain unverified.')
+  end
+  if activeCfg then
+    controlText(3,'RPM scale %.0f | %s | gears %d',activeCfg.rpmMax,activeCfg.rpmSource,activeCfg.gearCount)
   end
   controlText(4,'Source: %s | physics: %s',previousMode or 'loading',tostring(state.physics))
   controlText(5,'Position %s | %s %s %s',state.player.position,state.leaderFirst and 'Behind' or 'Ahead',state.ahead.position,state.ahead.name)
@@ -2023,7 +2163,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [ABOUT]
 NAME = HaloHUD for Assetto Corsa
 AUTHOR = HaloHUD contributors
-VERSION = 1.12.0
+VERSION = 1.13.0
 DESCRIPTION = Unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa.
 REQUIRED_VERSION = 2651
 
@@ -2050,6 +2190,7 @@ IN_GAME = drawHUD
 -- geometry uses the same projection, so moving CURVE never separates the labels.
 local glyphs = require('glyphs')
 local Aero = require('aero')
+local RPM = require('rpm_scale')
 local M = {}
 local whiteTexture = 'assets/white.png'
 local PEDAL_SEGMENTS = 16 -- fit denser bars in the existing module envelope
@@ -2060,7 +2201,14 @@ local themes = {
 }
 local function rgba(c,a) return rgbm(c[1]/255,c[2]/255,c[3]/255,a or 1) end
 
-function M.new(cfg, width, height)
+function M.validViewport(width,height)
+  -- The fit reserves 16 UI pixels at each edge. Smaller viewports cannot fit.
+  return type(width)=='number' and width>32 and width<math.huge
+    and type(height)=='number' and height>32 and height<math.huge
+end
+
+function M.new(cfg, width, height, previewX, previewY)
+  if not M.validViewport(width,height) then return nil end
   local self={cfg=cfg, static={}, textCache={}, cacheCount=0, quads=0}
   local theme=themes[cfg.theme] or themes.TEAL
   local opacity=cfg.opacity
@@ -2131,8 +2279,8 @@ function M.new(cfg, width, height)
   end
   local s=math.min(math.min(width/1920,height/1080)*cfg.scale,
     (width-32)/(maxX-minX),(height-32)/(maxY-minY))
-  local ox=math.max(16-minX*s,math.min(width-16-maxX*s,width/2+cfg.x*s))
-  local oy=math.max(16-minY*s,math.min(height-16-maxY*s,height/2+(cfg.y-5)*s))
+  local ox=math.max(16-minX*s,math.min(width-16-maxX*s,width/2+(previewX or cfg.x)*s))
+  local oy=math.max(16-minY*s,math.min(height-16-maxY*s,height/2+((previewY or cfg.y)-5)*s))
   function self.point(u,v,flat,group)
     local x,y=localPoint(u,v,flat,group)
     return vec2(ox+x*s,oy+y*s)
@@ -2254,10 +2402,10 @@ function M.new(cfg, width, height)
     self.text('AERO',347,-44,12,c.white)
     self.text('GEARS',620,-57,12,c.dim,nil,'center')
     self.text('RPM x1000',624,108,12,c.dim,nil,'center')
-    for i=0,15 do
-      local u=430+i*24
+    for _,tick in ipairs(RPM.ticks(cfg.rpmMax)) do
+      local u=430+360*tick.fraction
       self.rect(u,62,1.2,5,c.dim)
-      if i%3==0 then self.text(string.format('%g',i*cfg.rpmMax/15000),u,72,9,c.dim,nil,'center') end
+      if tick.label then self.text(tick.label,u,72,9,c.dim,nil,'center',32) end
     end
   end
   -- Exactly the same image rectangle, strip boundaries, projection and skew
@@ -2286,7 +2434,7 @@ function M.new(cfg, width, height)
       self.pedals[side][i]=gaugeQuad(side,bottom-220/PEDAL_SEGMENTS+2,bottom,'assets/curved_pedal_segments.png')
     end
   end
-  for i=1,48 do self.rpm[i]=self.quad(430+(i-1)*7.5,46,7.7,5) end
+  for i=1,48 do self.rpm[i]=self.quad(430+(i-1)*7.5,46,7.5,5) end
   local gearCount=math.max(1,math.min(12,cfg.gearCount or 8))
   local gearStep=344/gearCount
   local gearBox=math.min(36,gearStep-4)
@@ -2428,15 +2576,17 @@ function M.new(cfg, width, height)
       self.text(label,u,-12-size*(pulse-1)/2,size*pulse,color,nil,'center',(gearStep-5)*pulse)
     end
     if t.gear>gearCount then self.text(t.gear,820,26,24,c.white,nil,'center') end
-    local rpm=math.max(0,math.min(1,t.rpm/cfg.rpmMax))*48
+    local fraction=RPM.fraction(t.rpm,cfg.rpmMax)
+    local atLimit=fraction>=0.9
+    local rpm=fraction*48
     for i=1,48 do
       self.draw(self.rpm[i],c.inactive)
       local f=math.max(0,math.min(1,rpm-(i-1)))
       if f>0 then
         local z=(i-1)/47
-        local atLimit=t.rpm>11000
-        self.draw(self.rpm[i],atLimit and rgbm(1,0.25,0.22,opacity*f) or
-          rgbm((47-4*z)/255,(224+3*z)/255,(208-86*z)/255,opacity*f))
+        local segment=f==1 and self.rpm[i] or self.quad(430+(i-1)*7.5,46,7.5*f,5)
+        self.draw(segment,atLimit and rgbm(1,0.25,0.22,opacity) or
+          rgbm((47-4*z)/255,(224+3*z)/255,(208-86*z)/255,opacity))
       end
     end
   end
@@ -2460,13 +2610,65 @@ return M
 
 ````
 
+## apps/lua/HaloHUD/rpm_scale.lua
+
+````lua
+-- One scale for the curved bar, tick positions and red warning.
+local M={}
+
+function M.valid(value)
+  return type(value)=='number' and value>=1000 and value<=30000
+end
+
+function M.select(profile,live,engine,configured,fallback)
+  if profile then
+    if M.valid(profile.rpmMax) then return profile.rpmMax,'profile RPM_MAX' end
+    if M.valid(profile.revLimit) then return profile.revLimit,'profile REV_LIMIT_RPM' end
+    if not profile.live then live,engine=nil,nil end
+  end
+  if M.valid(live) then return live,'car.rpmLimiter' end
+  if M.valid(engine) then return engine,'engine.ini LIMITER' end
+  if M.valid(configured) then return configured,'HUD REV_LIMIT_RPM' end
+  return fallback,'HUD RPM_MAX'
+end
+
+function M.fraction(rpm,limit)
+  return math.max(0,math.min(1,rpm/limit))
+end
+
+-- Aim for five major intervals. Always label the exact endpoint and
+-- omit the preceding major label if it would crowd the endpoint.
+local steps={200,250,300,400,500,600,750,1000,1250,1500,2000,2500,3000,4000,5000,6000}
+function M.ticks(limit)
+  local step=steps[1]
+  for _,candidate in ipairs(steps) do
+    if math.abs(limit/candidate-5)<math.abs(limit/step-5) then step=candidate end
+  end
+  local ticks={}
+  for i=0,math.ceil(limit*3/step)-1 do
+    local value=i*step/3
+    if limit-value>step/5 then
+      local label=i%3==0 and limit-value>=step*.75 and string.format('%g',value/1000) or nil
+      ticks[#ticks+1]={fraction=value/limit,label=label}
+    end
+  end
+  ticks[#ticks+1]={fraction=1,label=string.format('%g',limit/1000)}
+  return ticks
+end
+
+return M
+
+````
+
 ## apps/lua/HaloHUD/settings.lua
 
 ````lua
 -- One schema for defaults, compatibility reads, range clamps and saving.
+local RPM=require('rpm_scale')
 local M={}
 M.schema={
   drsEnabled={'DRS_CHIME_ENABLED',false}, drsTriggerMode={'DRS_TRIGGER_MODE','AUTO'}, drsVolume={'DRS_CHIME_VOLUME',0.65,0,1},
+  drsBoost={'DRS_CHIME_BOOST',1,1,3},
   drsCooldown={'DRS_COOLDOWN_SECONDS',1.5,1.5,10},
   drsMargin={'DRS_ACTIVATION_MARGIN_M',40,0,200},
   drsFreeSeconds={'DRS_FREE_USE_SECONDS',2,0.5,10},
@@ -2527,14 +2729,15 @@ function M.diagnostics(c,result)
   result.profile=debug and c.profileCPU
 end
 
-function M.read(ini)
+function M.read(ini,skipMigration)
   local c={}
   for k,d in pairs(M.schema) do
     local v=d[2]
     if ini then v=ini:get('HUD',d[1],d[2]) end
     c[k]=clean(v,d)
   end
-  local migratedLock=legacyLock(ini)
+  local migratedLock
+  if not skipMigration then migratedLock=legacyLock(ini) end
   if migratedLock~=nil then c.lockHUD=migratedLock end
   if c.drsTriggerMode~='SPLINE' then c.drsTriggerMode='AUTO' end
   c.strips=math.floor(c.strips)
@@ -2548,19 +2751,17 @@ function M.read(ini)
   end
   return c,migratedLock~=nil
 end
-function M.effective(c,id,car)
+function M.effective(c,id,car,engineLimit)
   local e={}; for k,v in pairs(c) do e[k]=v end
   local p=c.carProfile
   e.profileActive=p and p.enabled and id==p.carId or false
+  local liveLimit=car and car.physicsAvailable~=false and car.rpmLimiter or nil
+  e.rpmMax,e.rpmSource=RPM.select(e.profileActive and p,liveLimit,engineLimit,c.revLimit,c.rpmMax)
+  e.revLimit=e.rpmMax
   e.powertrainSource='generic configuration'
   if e.profileActive then
     local live=p.live and car and car.physicsAvailable~=false
-    local limiter=live and car.rpmLimiter or 0
     local gears=live and car.gearCount or 0
-    if p.rpmMax>0 then e.rpmMax=p.rpmMax
-    elseif type(limiter)=='number' and limiter>0 then e.rpmMax=limiter end
-    if p.revLimit>0 then e.revLimit=p.revLimit
-    elseif type(limiter)=='number' and limiter>0 then e.revLimit=limiter end
     if p.gears>0 then e.gearCount=math.floor(p.gears)
     elseif type(gears)=='number' and gears>0 then e.gearCount=math.floor(gears) end
     e.gearCount=math.max(1,math.min(12,e.gearCount))
@@ -4728,6 +4929,10 @@ EXCLUDED_DIRS={'.git','.venv','venv','__pycache__','.pytest_cache','.mypy_cache'
                '.vscode','.idea','htmlcov','dist','.release-tools'}
 def publishable(p):
     rel=p.relative_to(ROOT)
+    # Historical release tags shipped config.ini directly. New builds ship
+    # defaults.ini and must never include the user's runtime file.
+    if (APP/'defaults.ini').is_file() and p.parent==APP and p.name.lower()=='config.ini':
+        return False
     if rel.parts[:4]==('apps','lua','HaloHUD','sounds') and rel.parts[4:]!=('README.txt',):
         return False
     return not any(part in EXCLUDED_DIRS for part in rel.parts) and not (
@@ -4777,6 +4982,9 @@ def main():
     from PIL import Image
     with zipfile.ZipFile(install) as z:
         names=set(z.namelist())
+        if (APP/'defaults.ini').is_file():
+            assert 'apps/lua/HaloHUD/defaults.ini' in names
+            assert 'apps/lua/halohud/config.ini' not in {name.lower() for name in names}
         for entry in json.loads((ROOT/'source/asset-manifest.json').read_text()):
             asset=APP/entry['file']
             assert asset.relative_to(ROOT).as_posix() in names
@@ -5518,7 +5726,7 @@ class Harness:
         self.commands=[]
         self.saves=0
         self.ini=configparser.ConfigParser(inline_comment_prefixes=(';',))
-        self.ini.read(APP/'config.ini',encoding='utf-8')
+        self.ini.read(APP/'defaults.ini',encoding='utf-8')
         self.ini['HUD']['DEMO']=demo
         for k,v in (overrides or {}).items(): self.ini['HUD'][k]=str(v)
         self.width,self.height=width,height
@@ -5533,6 +5741,7 @@ class Harness:
         self.lua.execute("package.path = "+repr(APP.as_posix()+'/?.lua;')+" .. package.path")
         self.lua.execute('''
           script={}
+          io.fileExists=function(path) return path==__dirname..'/config.ini' end
           function vec2(x,y) return {x=x or 0,y=y or 0} end
           function rgbm(r,g,b,a) return {r=r,g=g,b=b,mult=a or 1} end
           local inWindow=false
@@ -5780,6 +5989,48 @@ if __name__=='__main__':unittest.main()
 
 ````
 
+## tests/test_config_upgrade.py
+
+````python
+import unittest
+from headless import Harness
+
+
+class ConfigUpgradeTests(unittest.TestCase):
+    def test_existing_config_wins_and_missing_options_use_schema(self):
+        h = Harness(overrides={'X_OFFSET': 42, 'THEME': 'ICE'})
+        del h.ini['HUD']['DRS_CHIME_BOOST']
+        h.lua.execute('''
+          io.copyFile=function() error('must not copy over settings') end
+          local S=require('settings')
+          local read=S.read
+          S.read=function(...)
+            local cfg,migrated=read(...)
+            assert(cfg.x==42 and cfg.theme=='ICE' and cfg.drsBoost==1)
+            return cfg,migrated
+          end
+        ''')
+        self.assertTrue(h.frame(1))
+        self.assertEqual(h.saves, 0)
+
+    def test_first_launch_creates_config_once_and_reload_preserves_it(self):
+        h = Harness()
+        h.lua.execute('''
+          copies=0
+          io.fileExists=function(path) return copies>0 and path==__dirname..'/config.ini' end
+          io.copyFile=function(src,dst,exclusive)
+            assert(src==__dirname..'/defaults.ini' and dst==__dirname..'/config.ini' and exclusive)
+            copies=copies+1
+            return true
+          end
+        ''')
+        self.assertTrue(h.frame(1))
+        h.lua.execute("ui.button=function(label) return label=='Reload config.ini' end;script.windowMain()")
+        self.assertEqual(h.lua.globals().copies, 1)
+        self.assertEqual(h.saves, 0)
+
+````
+
 ## tests/test_controls.py
 
 ````python
@@ -5937,7 +6188,7 @@ class ControlsTests(unittest.TestCase):
           assert(statusCalls==0 and not headers['Live status'] and not headers['Car overrides'])
           assert(not buttons['Add current car to force-on'] and buttons['Test chime'] and buttons['Reset section'])
           assert(combos['##drsSound'] and combos['##triggerMode'])
-          assert(texts['The selected sound could not play. Choose a readable WAV from the sounds folder.'])
+          assert(texts['Sound file not found or unreadable. Put drs_chime.wav in HaloHUD/sounds/ and reload settings.'])
           controlTab='Advanced'
           script.windowMain();assert(sections['DRS tuning'] and not sections.Diagnostics and not sections['Live telemetry'])
           controlTab='General';toggleDebug=true;script.windowMain();toggleDebug=false
@@ -6074,7 +6325,10 @@ class DRSChimeTests(unittest.TestCase):
           ac.getTrackDataFilename=function() return 'zones' end
           io.load=function() reads=reads+1;return '[ZONE_0]\\nSTART=.2\\nEND=.4' end
           io.scanDir=function() scans=scans+1;return {'Second.WAV','notes.txt','drs_chime.wav'} end
-          io.fileExists=function(path) fileChecks=fileChecks+1;return not missing end
+          io.fileExists=function(path)
+            if path==__dirname..'/config.ini' then return true end
+            fileChecks=fileChecks+1;return not missing
+          end
           ac.AudioEvent={fromFile=function(options,reverb)
             assert(not options.loop and not options.use3D and not reverb)
             created=created+1;file=options.filename
@@ -6349,6 +6603,21 @@ class DRSChimeTests(unittest.TestCase):
         g.script.update(.41)
         self.assertEqual(h.ini['HUD']['DEBUG_DRS_ACTIVE_CHIME'],'1')
         self.assertEqual(h.ini['HUD']['DEBUG_DRS'],'1')
+
+    def test_boost_is_applied_once_for_real_and_test_playback(self):
+        for configured,expected in ((.25,.65),(2.5,1.625),(12,1.95)):
+            with self.subTest(boost=configured):
+                h=self.integration(ENABLED=0,DRS_CHIME_BOOST=configured)
+                g=h.lua.globals()
+                g.car.splinePosition=.197;g.script.update(.25)
+                g.car.splinePosition=.201;g.car.drsAvailable=True;g.script.update(.25)
+                self.assertEqual(g.starts,1)
+                self.assertAlmostEqual(g.volume,expected)
+                h.lua.execute("ui.button=function(label) return label=='Test chime' end;script.windowMain()")
+                self.assertEqual(g.starts,2)
+                self.assertAlmostEqual(g.volume,expected)
+                self.assertIn('pre-start=', '\\n'.join(g.messages.values()))
+                self.assertIn('post-start=', '\\n'.join(g.messages.values()))
 
     def test_fresh_event_gain_is_restored_if_native_start_resets_it(self):
         h=self.integration();g=h.lua.globals()
@@ -6916,20 +7185,60 @@ class MouseDragTests(unittest.TestCase):
         self.assertEqual(float(saved['Y_OFFSET']),0)
         self.assertEqual(saved['LOCK_HUD_POSITION'],'0')
 
-    def test_hiding_during_drag_commits_position_and_releases_capture(self):
+    def test_hiding_during_drag_discards_preview_and_releases_capture(self):
         h=self.setup_drag();g=h.lua.globals()
         self.set_origin(h)
         self.pointer(h,down=True,click=True)
         self.pointer(h,16,4,down=True)
         g.hudUI.appsHidden=True
         g.script.update(.41)
-        self.assertEqual(h.saves,1)
-        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),16)
+        self.assertEqual(h.saves,0)
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),0)
         captures=g.captures
         self.assertFalse(h.frame(0))
         g.hudUI.appsHidden=False
         self.pointer(h,30,40,down=True)
         self.assertEqual(g.captures,captures)
+
+
+    def test_restart_invalid_sizes_and_stale_release_preserve_offsets(self):
+        h=self.setup_drag(overrides={'X_OFFSET':-50,'Y_OFFSET':60,'DEBUG_MODE':1})
+        g=h.lua.globals()
+        original=h.frame(0)[0]
+        h.lua.execute('layoutLogs={};ac.log=function(s) layoutLogs[#layoutLogs+1]=s end')
+        for w,v in [(0,0),(32,32),(-1,1080),(float('nan'),1080),(1920,float('inf'))]:
+            self.set_origin(h)
+            self.pointer(h,down=True,click=True)
+            self.pointer(h,10,20,down=True)
+            g.sessionStartCallback(0,True)
+            g.hudUI.windowSize.x,g.hudUI.windowSize.y=w,v
+            self.assertEqual(h.frame(0),[])
+            self.assertEqual(h.frame(0),[])
+            g.hudUI.windowSize.x,g.hudUI.windowSize.y=1920,1080
+            self.pointer(h,-20,-30,release=True)
+            self.assertEqual(h.frame(.41)[0],original)
+            self.assertEqual(h.saves,0)
+        log='\\n'.join(g.layoutLogs.values())
+        self.assertEqual(log.count('invalid viewport, skipping layout'),5)
+        self.assertEqual(log.count('session start/restart retained settings'),5)
+        self.assertIn('limits X=',log)
+        self.assertIn('displayed X/Y=-50,60',log)
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),-50)
+        self.assertEqual(float(h.ini['HUD']['Y_OFFSET']),60)
+
+    def test_restart_never_reapplies_legacy_migration(self):
+        h=Harness(overrides={'DRAG_MODE':'false','X_OFFSET':-40,'Y_OFFSET':18})
+        del h.ini['HUD']['LOCK_HUD_POSITION']
+        g=h.lua.globals()
+        h.frame(0)
+        h.lua.execute("ui.button=function(label) return label=='Reload config.ini' end;script.windowMain()")
+        for _ in range(5):
+            g.sessionStartCallback(0,True)
+            h.frame(.41)
+        self.assertEqual(h.saves,1)
+        self.assertEqual(h.ini['HUD']['LOCK_HUD_POSITION'],'1')
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),-40)
+        self.assertEqual(float(h.ini['HUD']['Y_OFFSET']),18)
 
 
 if __name__=='__main__': unittest.main()
@@ -7069,6 +7378,105 @@ class ReverseSlotTests(unittest.TestCase):
         ''')
 
 if __name__=='__main__':unittest.main()
+
+````
+
+## tests/test_rpm_scale.py
+
+````python
+import unittest
+from headless import Harness
+
+
+class RPMTests(unittest.TestCase):
+    def test_source_priority_and_invalid_candidates(self):
+        Harness().lua.execute('''
+          local R=require('rpm_scale')
+          for _,v in ipairs({0,-1,999,30001,math.huge,0/0,'12000',false}) do
+            assert(not R.valid(v))
+            assert(R.select(nil,v,7500,9000,15000)==7500)
+          end
+          assert(R.select(nil,nil,nil,9000,15000)==9000)
+          assert(R.select(nil,nil,nil,0,15000)==15000)
+          assert(R.select(nil,8700,9000,12000,15000)==8700)
+          assert(R.select({live=true,rpmMax=8200},8700,9000,0,15000)==8200)
+          assert(R.select({live=false},8700,9000,0,15000)==15000)
+        ''')
+
+    def test_ticks_labels_and_projected_bar_angles(self):
+        Harness().lua.execute('''
+          local R=require('rpm_scale')
+          local Renderer=require('renderer')
+          local c=require('settings').read(nil)
+          for _,limit in ipairs({7500,9000,12000,14500,15000,8750}) do
+            local ticks=R.ticks(limit)
+            assert(ticks[1].label=='0' and ticks[#ticks].fraction==1)
+            assert(tonumber(ticks[#ticks].label)*1000==limit)
+            local last=-1
+            for _,tick in ipairs(ticks) do
+              if tick.label then
+                assert(tick.fraction-last>.1 and #tick.label<=5)
+                assert(math.abs(tonumber(tick.label)*1000-tick.fraction*limit)<.01)
+                last=tick.fraction
+              end
+            end
+            c.rpmMax=limit
+            local r=Renderer.new(c,1920,1080)
+            local t=require('telemetry').new()
+            local draw=r.draw
+            local endpoint,inBar
+            r.draw=function(q,color,...)
+              if q==r.rpm[1] then inBar=true end
+              if inBar and q[1]=='assets/white.png' and color~=r.c.inactive then
+                endpoint=q[3]
+              end
+              draw(q,color,...)
+            end
+            for _,fraction in ipairs({0,.5,.999,1,1.1}) do
+              t.rpm=limit*fraction
+              endpoint,inBar=nil,false
+              ui.beginTransparentWindow('test',vec2(),vec2(1920,1080),true,false)
+              r.render(t)
+              ui.endTransparentWindow()
+              if fraction==0 then assert(not endpoint);endpoint=r.rpm[1][2] end
+              local expected=(430+360*math.min(1,fraction))/1650
+              local angle=math.atan((endpoint.x-960)/(1650+535-endpoint.y))
+              assert(math.abs(angle-expected)<1e-6)
+            end
+          end
+        ''')
+
+    def test_late_physics_focus_switch_and_restart(self):
+        h=Harness(demo='OFF',overrides={'DEBUG_MODE':1})
+        h.lua.execute('''
+          logs={};reads=0;engine=0;id='first'
+          ac.log=function(m) logs[#logs+1]=m end
+          sim={carsCount=1,currentSessionIndex=0,focusedCar=0}
+          player={index=0,physicsAvailable=false,rpmLimiter=0,rpm=500,driverName=function() return 'Player' end}
+          ac.getSim=function() return sim end
+          ac.getCar=function(i) assert(i==0);return player end
+          ac.getCarID=function(i) assert(i==0);return id end
+          ac.INIConfig.carData=function(i,file)
+            assert(i==0 and file=='engine.ini');reads=reads+1
+            return {get=function(_,section,key) assert(section=='ENGINE_DATA' and key=='LIMITER');return engine end}
+          end
+          local R=require('renderer');local new=R.new
+          R.new=function(c,...) applied=c.rpmMax;return new(c,...) end
+        ''')
+        g=h.lua.globals()
+        h.frame(.1);self.assertEqual(g.applied,15000)
+        g.engine=9000;h.frame(1.1);self.assertEqual(g.applied,9000)
+        g.player.physicsAvailable=True;g.player.rpmLimiter=7500
+        h.frame(.02);self.assertEqual(g.applied,7500)
+        g.player.rpm=7500;g.player.isEngineLimiterOn=True
+        h.frame(.02);h.frame(.02)
+        self.assertEqual(sum('peak=7500' in m for m in g.logs.values()),1)
+        g.sim.focusedCar=2;h.frame(.02);self.assertEqual(g.applied,7500)
+        g.player.rpmLimiter=0;g.id='second';g.engine=12000
+        h.frame(.02);self.assertEqual(g.applied,12000)
+        g.engine=14500;g.sessionStartCallback(0,True)
+        h.frame(.02);self.assertEqual(g.applied,14500)
+        self.assertEqual(g.reads,5)
 
 ````
 
@@ -7215,7 +7623,7 @@ class Version12Tests(unittest.TestCase):
           assert(e.profileActive and e.rpmMax==12000 and e.revLimit==12000 and e.gearCount==6)
           assert(e.recoveryMax==c.recoveryMax and c.carProfile.capacity==-1)
           local g=S.effective(c,'other_car',p)
-          assert(not g.profileActive and g.rpmMax==15000 and g.gearCount==8 and g.revLimit==0)
+          assert(not g.profileActive and g.rpmMax==12000 and g.gearCount==8 and g.revLimit==12000)
           p.physicsAvailable=false;e=S.effective(c,'formula_ultra_26',p)
           assert(e.rpmMax==15000 and e.gearCount==8)
           c.carProfile.rpmMax=11000;c.carProfile.gears=7
@@ -7359,7 +7767,7 @@ class Version14Tests(unittest.TestCase):
 
     def test_rpm_and_deploy_boundaries(self):
         h=Harness();h.lua.execute('''local R=require('renderer');local T=require('telemetry');local S=require('settings')
-          local c=S.read(nil);c.revLimit=8000
+          local c=S.read(nil);c.rpmMax=12000
           local r=R.new(c,1920,1080);local t=T.new();t.ers=true
           local draw=r.draw;local text=r.text
           local fill,labels
@@ -7371,13 +7779,13 @@ class Version14Tests(unittest.TestCase):
             labels[tostring(s)]=color
             text(s,u,v,size,color,...)
           end
-          for _,rpm in ipairs({10000,10999,11000,11001,13000}) do
+          for _,rpm in ipairs({10000,10799,10800,10801,12000}) do
             for _,deploy in ipairs({0.49,0.5,0.51}) do
               for _,overtake in ipairs({false,true}) do
                 t.rpm=rpm;t.deploy=deploy;t.overtake=overtake;labels={}
                 ui.beginTransparentWindow('test',vec2(),vec2(1920,1080),true,false)
                 r.render(t);ui.endTransparentWindow()
-                assert((fill.r>0.9)==(rpm>11000))
+                assert((fill.r>0.9)==(rpm>=10800))
                 assert(labels.OVERTAKE==r.c.dim)
                 assert(labels.BOOST==(deploy>0.5 and r.c.white or r.c.dim))
               end
@@ -7568,8 +7976,9 @@ def main():
     # INIConfig.load is nested, include explicitly rather than matching its prefix.
     calls.discard('ac.INIConfig')
     if 'ac.INIConfig.load(' in runtime: calls.add('ac.INIConfig.load')
+    if 'ac.INIConfig.carData(' in runtime: calls.add('ac.INIConfig.carData')
     for name in ('ac.AudioEvent.fromFile','ac.onSessionStart','ac.getTrackDataFilename','ac.getFolder',
-                 'ac.getTrackID','ac.log','io.load','io.fileExists','io.fileSize','io.scanDir'):
+                 'ac.getTrackID','ac.log','io.load','io.fileExists','io.copyFile','io.fileSize','io.scanDir'):
         if name in runtime: calls.add(name)
     missing=[x for x in calls if not re.search(r'function\s+'+re.escape(x)+r'\s*\(',sdk)]
     assert not missing, 'Missing SDK calls: '+str(missing)

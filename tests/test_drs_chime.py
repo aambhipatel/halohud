@@ -102,7 +102,10 @@ class DRSChimeTests(unittest.TestCase):
           ac.getTrackDataFilename=function() return 'zones' end
           io.load=function() reads=reads+1;return '[ZONE_0]\\nSTART=.2\\nEND=.4' end
           io.scanDir=function() scans=scans+1;return {'Second.WAV','notes.txt','drs_chime.wav'} end
-          io.fileExists=function(path) fileChecks=fileChecks+1;return not missing end
+          io.fileExists=function(path)
+            if path==__dirname..'/config.ini' then return true end
+            fileChecks=fileChecks+1;return not missing
+          end
           ac.AudioEvent={fromFile=function(options,reverb)
             assert(not options.loop and not options.use3D and not reverb)
             created=created+1;file=options.filename
@@ -377,6 +380,21 @@ class DRSChimeTests(unittest.TestCase):
         g.script.update(.41)
         self.assertEqual(h.ini['HUD']['DEBUG_DRS_ACTIVE_CHIME'],'1')
         self.assertEqual(h.ini['HUD']['DEBUG_DRS'],'1')
+
+    def test_boost_is_applied_once_for_real_and_test_playback(self):
+        for configured,expected in ((.25,.65),(2.5,1.625),(12,1.95)):
+            with self.subTest(boost=configured):
+                h=self.integration(ENABLED=0,DRS_CHIME_BOOST=configured)
+                g=h.lua.globals()
+                g.car.splinePosition=.197;g.script.update(.25)
+                g.car.splinePosition=.201;g.car.drsAvailable=True;g.script.update(.25)
+                self.assertEqual(g.starts,1)
+                self.assertAlmostEqual(g.volume,expected)
+                h.lua.execute("ui.button=function(label) return label=='Test chime' end;script.windowMain()")
+                self.assertEqual(g.starts,2)
+                self.assertAlmostEqual(g.volume,expected)
+                self.assertIn('pre-start=', '\\n'.join(g.messages.values()))
+                self.assertIn('post-start=', '\\n'.join(g.messages.values()))
 
     def test_fresh_event_gain_is_restored_if_native_start_resets_it(self):
         h=self.integration();g=h.lua.globals()

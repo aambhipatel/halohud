@@ -1,7 +1,9 @@
--- HaloHUD for Assetto Corsa 1.12.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.13.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
+local RPM=require('rpm_scale')
+local rpmContext={}
 local Renderer=require('renderer')
 local HUDDrag=require('hud_drag')
 local diagnostics={}
@@ -34,10 +36,6 @@ local function resetDRSSession()
   zoneDebugLogged=false
 end
 local drsSessionHook
-if ac.onSessionStart then
-  local ok,hook=pcall(ac.onSessionStart,resetDRSSession)
-  if ok then drsSessionHook=hook end
-end
 local state=Telemetry.new()
 local demoTime, rowTimer, previousMode = 0, 0, nil
 local enabled=false
@@ -46,35 +44,89 @@ local errorMessage=nil
 local statusMessage=nil
 local dirty,saveTimer=false,0
 local drag={}
+local waitingForViewport=false
+local pendingLegacyLock
+local function layoutLog(reason,screen)
+  if not (cfg and cfg.debugMode and ac.log) then return end
+  local b=renderer and renderer.drag
+  local size=screen or (ac.getUI() or {}).windowSize
+  local message=string.format('%s | requested X/Y=%g,%g | viewport=%s,%s | last fit=%s,%s | drag=%s | preview=%s,%s | locked=%s | pending save=%s',
+    reason,cfg.x,cfg.y,tostring(size and size.x),tostring(size and size.y),tostring(oldWidth),tostring(oldHeight),
+    tostring(drag.startX~=nil),tostring(drag.previewX),tostring(drag.previewY),tostring(cfg.lockHUD),tostring(dirty))
+  if b then
+    message=message..string.format(' | scale=%g | limits X=[%g,%g] Y=[%g,%g] | displayed X/Y=%g,%g',
+      b.scale,b.minX,b.maxX,b.minY,b.maxY,b.x,b.y)
+  end
+  pcall(ac.log,'[HaloHUD layout] '..message)
+end
+
+local function cancelDrag()
+  if drag.previewX~=nil then renderer=nil end
+  drag.startX,drag.previewX,drag.previewY,drag.doubleClick=nil,nil,nil,false
+end
+
+local function onSessionStart()
+  rpmContext={}
+  layoutLog('session start/restart before layout reset')
+  cancelDrag()
+  renderer=nil
+  oldWidth,oldHeight=nil,nil
+  waitingForViewport=false
+  layoutLog('session start/restart retained settings')
+  resetDRSSession()
+end
+if ac.onSessionStart then
+  local ok,hook=pcall(ac.onSessionStart,onSessionStart)
+  if ok then drsSessionHook=hook end
+end
+
 local function markDirty()
   dirty=true; saveTimer=0.4; statusMessage='Saving settings...'
-end
-local function finishDrag()
-  if drag.changed then markDirty() end
-  drag.startX,drag.changed=nil,false
 end
 local function saveConfig()
   local ok,err=pcall(Settings.save,__dirname..'/config.ini',cfg)
   dirty=not ok; saveTimer=ok and 0 or 2
+  if ok then pendingLegacyLock=nil end
   errorMessage=not ok and tostring(err) or nil
   statusMessage=ok and 'Saved config.ini.' or nil
+  layoutLog(ok and 'saved config.ini' or 'config.ini save failed')
 end
 ac.onRelease(function()
-  finishDrag()
+  cancelDrag()
   if cfg and dirty then saveConfig() end
   DRSAudio.dispose(drsAudio)
   drsSessionHook=nil
 end)
 
 local function loadConfig()
+  rpmContext={}
+  local initial=cfg==nil
   local migratedLock
-  cfg,migratedLock=Settings.read(ac.INIConfig.load(__dirname..'/config.ini'))
+  local path=__dirname..'/config.ini'
+  -- A merge install only replaces defaults.ini. Never overwrite an existing
+  -- config, even if another process creates it between the check and copy.
+  local missing=not io.fileExists(path)
+  if missing then
+    local ok,copied=pcall(io.copyFile,__dirname..'/defaults.ini',path,true)
+    missing=not (ok and copied) and not io.fileExists(path)
+  end
+  local ini=ac.INIConfig.load(missing and __dirname..'/defaults.ini' or path)
+  cfg,migratedLock=Settings.read(ini,not initial)
+  if migratedLock then
+    pendingLegacyLock=cfg.lockHUD
+  elseif pendingLegacyLock~=nil then
+    if ini:get('HUD','LOCK_HUD_POSITION','')=='' then cfg.lockHUD=pendingLegacyLock
+    else pendingLegacyLock=nil end
+  end
   enabled=cfg.enabled
   Settings.diagnostics(cfg,diagnostics)
   dirty=false; saveTimer=0
-  if migratedLock then markDirty() end
-  renderer=nil; activeCfg=nil; rowTimer=0; errorMessage=nil
-  drag.startX,drag.changed,drag.doubleClick=nil,false,false
+  if pendingLegacyLock~=nil then markDirty() end
+  cancelDrag()
+  renderer=nil; activeCfg=nil; rowTimer=0
+  errorMessage=missing and 'Could not create config.ini. Using defaults.' or nil
+  oldWidth,oldHeight=nil,nil
+  layoutLog(migratedLock and 'loaded config.ini and migrated legacy lock' or 'loaded config.ini')
   DRSChime.reset(drs)
   DRSChime.resetTrace(drs)
   if diagnostics.drsLog then drsLog('state reset: config loaded') end
@@ -136,7 +188,7 @@ local function updateDRS(dt,sim,car,carID,mode)
       local activeTest=diagnostics.activeCue
       if activeTest and fire then DRSChime.status(drs,'normal cue disabled by active-edge diagnostic',debug,true) end
       if (activeTest and drs.activeRise) or (not activeTest and fire) then
-        local played,result,valid,started=DRSAudio.play(drsAudio,cfg.drsVolume,debug)
+        local played,result,valid,started=DRSAudio.play(drsAudio,cfg.drsVolume,debug,false,cfg.drsBoost)
         if debug then
           debug('chime fired | playback='..tostring(played)..' | fresh valid='..tostring(valid)
             ..' | start succeeded='..tostring(started)..' | trigger='..(activeTest and 'debug drsActive' or DRSChime.triggerMode(cfg,override)=='SPLINE' and 'spline START' or 'drsAvailable')..' | '..result)
@@ -157,9 +209,57 @@ local function updateDRS(dt,sim,car,carID,mode)
   end
 end
 
+local function readEngineLimit()
+  return ac.INIConfig.carData(0,'engine.ini'):get('ENGINE_DATA','LIMITER',0)
+end
+
+local function rpmSettings(dt,sim,car,id,mode)
+  local session=sim and sim.currentSessionIndex
+  local focus=sim and sim.focusedCar
+  local ctx=rpmContext
+  if ctx.id~=id or ctx.session~=session or ctx.focus~=focus or ctx.mode~=mode then
+    ctx={id=id,session=session,focus=focus,mode=mode,peak=0,retry=0}
+    rpmContext=ctx
+  end
+  -- Only cache a valid file reading. Live telemetry is sampled every update.
+  if car and id~='' and not RPM.valid(ctx.engine) then
+    ctx.retry=ctx.retry-dt
+    if ctx.retry<=0 and ac.INIConfig.carData then
+      local ok,value=pcall(readEngineLimit)
+      ctx.engine=ok and value or nil
+      ctx.retry=1
+    end
+  end
+  local effective=Settings.effective(cfg,id,car,ctx.engine)
+  if cfg.debugMode and ac.log then
+    if ctx.source~=effective.rpmSource or ctx.limit~=effective.rpmMax then
+      local p=cfg.carProfile
+      ac.log(string.format('[HaloHUD RPM] car=%s player=0 focus=%s session=%s physics=%s rpmLimiter=%s engine.ini=%s profileActive=%s profileMax=%s profileLimit=%s HUDLimit=%s HUDMax=%s chosen=%s source=%s dialMax=%s',
+        id,tostring(focus),tostring(session),tostring(car and car.physicsAvailable),tostring(car and car.rpmLimiter),
+        tostring(ctx.engine),tostring(effective.profileActive),tostring(p.rpmMax),tostring(p.revLimit),
+        tostring(cfg.revLimit),tostring(cfg.rpmMax),tostring(effective.revLimit),effective.rpmSource,tostring(effective.rpmMax)))
+      ctx.source,ctx.limit=effective.rpmSource,effective.rpmMax
+    end
+    if car and mode=='live' then
+      local rpm=car.rpm or 0
+      ctx.peak=math.max(ctx.peak,rpm)
+      local hit=car.isEngineLimiterOn or rpm>=effective.rpmMax
+      if hit and not ctx.hit then
+        ac.log(string.format('[HaloHUD RPM] car=%s player=0 live=%g peak=%g dialMax=%g isEngineLimiterOn=%s',
+          id,rpm,ctx.peak,effective.rpmMax,tostring(car.isEngineLimiterOn)))
+        ctx.hit=true
+      elseif not hit and rpm<effective.rpmMax*.97 then ctx.hit=false end
+    end
+  else
+    ctx.source=nil
+    ctx.hit=false
+  end
+  return effective
+end
+
 local function updateTelemetry(dt,sim,car,carID,mode)
   demoTime=demoTime+math.max(0,dt)
-  local effective=Settings.effective(cfg,carID,car)
+  local effective=rpmSettings(dt,sim,car,carID,mode)
   if not activeCfg or effective.rpmMax~=activeCfg.rpmMax or effective.revLimit~=activeCfg.revLimit
     or effective.gearCount~=activeCfg.gearCount then renderer=nil end
   activeCfg=effective
@@ -203,8 +303,7 @@ function script.update(dt)
   if drag.startX then
     local uiState=ac.getUI()
     if uiState.appsHidden or uiState.uiHidden then
-      finishDrag()
-      drag.doubleClick=false
+      cancelDrag()
     end
   end
   -- Run persistence even when the HUD is disabled or controls are closed.
@@ -226,8 +325,11 @@ end
 
 local function fitRenderer(screen)
   if not renderer or oldWidth~=screen.x or oldHeight~=screen.y then
-    renderer=Renderer.new(activeCfg or cfg,screen.x,screen.y)
+    local resized=oldWidth~=screen.x or oldHeight~=screen.y
+    renderer=Renderer.new(activeCfg or cfg,screen.x,screen.y,drag.previewX,drag.previewY)
     oldWidth,oldHeight=screen.x,screen.y
+    if resized or waitingForViewport then layoutLog('fitted viewport',screen) end
+    waitingForViewport=false
   end
 end
 
@@ -266,16 +368,30 @@ local function dragHUD(uiState)
   local b=renderer.drag
   if drag.startX then
     ui.captureMouse()
-    if valid then
-      local dx,dy=mouse.x-drag.startX,mouse.y-drag.startY
-      if drag.changed or dx~=0 or dy~=0 then
-        drag.doubleClick=false
-        local x,y=HUDDrag.offset(b,drag.x,drag.y,dx,dy)
-        if moveHUD(x,y) then drag.changed=true end
+    local released=ui.mouseReleased()
+    if not valid or (not released and not ui.mouseDown()) then
+      cancelDrag()
+      return
+    end
+    local dx,dy=mouse.x-drag.startX,mouse.y-drag.startY
+    if drag.previewX~=nil or dx~=0 or dy~=0 then
+      drag.doubleClick=false
+      local x,y=HUDDrag.offset(b,drag.x,drag.y,dx,dy)
+      if dx==0 and dy==0 then x,y=cfg.x,cfg.y end
+      if x~=drag.previewX or y~=drag.previewY then
+        drag.previewX,drag.previewY=x,y
+        renderer=nil
       end
     end
-    if not valid or ui.mouseReleased() or not ui.mouseDown() then
-      finishDrag()
+    if released then
+      local x,y=drag.previewX,drag.previewY
+      local doubleClick=drag.doubleClick
+      cancelDrag()
+      drag.doubleClick=doubleClick
+      if x~=nil and moveHUD(x,y) then
+        layoutLog('drag released')
+        markDirty()
+      end
       return
     end
     ui.setMouseCursor(ui.MouseCursor.ResizeAll)
@@ -293,7 +409,10 @@ local function dragHUD(uiState)
   if doubleClicked and drag.doubleClick then
     ui.captureMouse()
     drag.doubleClick=false
-    if moveHUD(Settings.schema.x[2],Settings.schema.y[2]) then markDirty() end
+    if moveHUD(Settings.schema.x[2],Settings.schema.y[2]) then
+      layoutLog('double-click position reset')
+      markDirty()
+    end
   elseif clicked then
     drag.startX,drag.startY=mouse.x,mouse.y
     drag.x,drag.y=b.x,b.y
@@ -305,22 +424,31 @@ local function dragHUD(uiState)
 end
 
 function script.drawHUD()
-  if not cfg or not enabled or previousMode=='empty' then finishDrag();drag.doubleClick=false;return end
+  if not cfg or not enabled or previousMode=='empty' then cancelDrag();return end
   local uiState=ac.getUI()
   -- CSP's own visibility flags follow Ctrl+H and global UI hiding.
-  if uiState.appsHidden or uiState.uiHidden then finishDrag();drag.doubleClick=false;return end
+  if not uiState or uiState.appsHidden or uiState.uiHidden then cancelDrag();return end
   local screen=uiState.windowSize
+  if not screen or not Renderer.validViewport(screen.x,screen.y) then
+    if not waitingForViewport then layoutLog('invalid viewport, skipping layout',screen) end
+    cancelDrag()
+    renderer=nil
+    waitingForViewport=true
+    return
+  end
+  if oldWidth~=screen.x or oldHeight~=screen.y then cancelDrag() end
   local start=diagnostics.profile and os.preciseClock() or 0
   fitRenderer(screen)
-  if not renderer.visible then finishDrag();drag.doubleClick=false;return end
+  if not renderer.visible then cancelDrag();return end
   -- The overlay never takes focus or covers other apps with an input window.
   ui.beginTransparentWindow('HaloHUD:overlay',vec2(0,0),screen,true,false)
   if not cfg.lockHUD and cfg.opacity>0 then
     dragHUD(uiState)
     fitRenderer(screen)
   else
-    finishDrag()
-    drag.doubleClick=false
+    local wasDragging=drag.previewX~=nil
+    cancelDrag()
+    if wasDragging then fitRenderer(screen) end
   end
   renderer.render(state)
   ui.endTransparentWindow()
@@ -333,17 +461,22 @@ end
 -- Controls call the same runtime actions regardless of which tab is visible.
 local Controls=require('controls')
 local controls
-local function setControl(key,value)
+local function setControl(key,value,source)
   if cfg[key]==value then return end
   cfg[key]=value
   if key=='showLeft' or key=='showCenter' or key=='showRight' then
     if activeCfg then activeCfg[key]=value end
     renderer=nil
+  elseif key=='x' or key=='y' then
+    cancelDrag()
+    renderer=nil
+    if activeCfg then activeCfg[key]=value end
+    layoutLog(source or 'offset control changed')
   elseif key=='enabled' then
     enabled=value
-    if not value then finishDrag();drag.doubleClick=false end
+    if not value then cancelDrag() end
   elseif key=='lockHUD' then
-    if value then finishDrag();drag.doubleClick=false end
+    if value then cancelDrag() end
   elseif key=='debugMode' or key=='debugDRS' or key=='debugDRSActive' or key=='demo' or key=='profileCPU' then
     local wasLogging,wasActiveCue,wasProfiling=diagnostics.drsLog,diagnostics.activeCue,diagnostics.profile
     Settings.diagnostics(cfg,diagnostics)
@@ -360,7 +493,7 @@ local function setControl(key,value)
   elseif key=='drsSound' then DRSAudio.select(drsAudio,value,diagnosticLog(),cfg.drsEnabled)
   elseif key=='drsForceOn' then forceOn=DRSChime.overrideList(value)
   elseif key=='drsForceOff' then forceOff=DRSChime.overrideList(value)
-  elseif key~='drsVolume' and key~='drsCooldown' and key~='drsMargin' and key~='drsFreeSeconds' then
+  elseif key~='drsVolume' and key~='drsBoost' and key~='drsCooldown' and key~='drsMargin' and key~='drsFreeSeconds' then
     renderer=nil
     if key=='names' then rowTimer=0 end
   end
@@ -376,7 +509,7 @@ end
 local function testChime()
   local debug=diagnosticLog()
   if debug then debug('Test chime | enabled='..tostring(cfg.drsEnabled)..' | configured volume='..tostring(cfg.drsVolume)) end
-  local played,result=DRSAudio.test(drsAudio,cfg.drsVolume,debug)
+  local played,result=DRSAudio.test(drsAudio,cfg.drsVolume,debug,cfg.drsBoost)
   if debug then debug('Test chime | playback='..tostring(played)..' | '..result) end
 end
 
@@ -428,8 +561,10 @@ local function drawControlTelemetry()
     local p=cfg.carProfile
     controlText(1,'%s | %s | %s | %s',p.name,p.class,p.bhp,p.weight)
     controlText(2,'Powertrain: %s',activeCfg.powertrainSource)
-    controlText(3,'RPM scale %.0f | limiter %.0f | gears %d',activeCfg.rpmMax,activeCfg.revLimit,activeCfg.gearCount)
     ui.textWrapped('Packed car data not exported: battery capacity, recovery calibration and camera remain unverified.')
+  end
+  if activeCfg then
+    controlText(3,'RPM scale %.0f | %s | gears %d',activeCfg.rpmMax,activeCfg.rpmSource,activeCfg.gearCount)
   end
   controlText(4,'Source: %s | physics: %s',previousMode or 'loading',tostring(state.physics))
   controlText(5,'Position %s | %s %s %s',state.player.position,state.leaderFirst and 'Behind' or 'Ahead',state.ahead.position,state.ahead.name)

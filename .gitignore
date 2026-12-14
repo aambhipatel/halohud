@@ -28,6 +28,9 @@ Desktop.ini
 # Temporary CI packaging tools
 .release-tools/
 
+# Local settings created on first launch
+apps/lua/HaloHUD/config.ini
+
 # User-supplied DRS sounds
 apps/lua/HaloHUD/sounds/*
 !apps/lua/HaloHUD/sounds/README.txt

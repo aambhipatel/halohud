@@ -2,6 +2,7 @@
 -- geometry uses the same projection, so moving CURVE never separates the labels.
 local glyphs = require('glyphs')
 local Aero = require('aero')
+local RPM = require('rpm_scale')
 local M = {}
 local whiteTexture = 'assets/white.png'
 local PEDAL_SEGMENTS = 16 -- fit denser bars in the existing module envelope
@@ -12,7 +13,14 @@ local themes = {
 }
 local function rgba(c,a) return rgbm(c[1]/255,c[2]/255,c[3]/255,a or 1) end
 
-function M.new(cfg, width, height)
+function M.validViewport(width,height)
+  -- The fit reserves 16 UI pixels at each edge. Smaller viewports cannot fit.
+  return type(width)=='number' and width>32 and width<math.huge
+    and type(height)=='number' and height>32 and height<math.huge
+end
+
+function M.new(cfg, width, height, previewX, previewY)
+  if not M.validViewport(width,height) then return nil end
   local self={cfg=cfg, static={}, textCache={}, cacheCount=0, quads=0}
   local theme=themes[cfg.theme] or themes.TEAL
   local opacity=cfg.opacity
@@ -83,8 +91,8 @@ function M.new(cfg, width, height)
   end
   local s=math.min(math.min(width/1920,height/1080)*cfg.scale,
     (width-32)/(maxX-minX),(height-32)/(maxY-minY))
-  local ox=math.max(16-minX*s,math.min(width-16-maxX*s,width/2+cfg.x*s))
-  local oy=math.max(16-minY*s,math.min(height-16-maxY*s,height/2+(cfg.y-5)*s))
+  local ox=math.max(16-minX*s,math.min(width-16-maxX*s,width/2+(previewX or cfg.x)*s))
+  local oy=math.max(16-minY*s,math.min(height-16-maxY*s,height/2+((previewY or cfg.y)-5)*s))
   function self.point(u,v,flat,group)
     local x,y=localPoint(u,v,flat,group)
     return vec2(ox+x*s,oy+y*s)
@@ -206,10 +214,10 @@ function M.new(cfg, width, height)
     self.text('AERO',347,-44,12,c.white)
     self.text('GEARS',620,-57,12,c.dim,nil,'center')
     self.text('RPM x1000',624,108,12,c.dim,nil,'center')
-    for i=0,15 do
-      local u=430+i*24
+    for _,tick in ipairs(RPM.ticks(cfg.rpmMax)) do
+      local u=430+360*tick.fraction
       self.rect(u,62,1.2,5,c.dim)
-      if i%3==0 then self.text(string.format('%g',i*cfg.rpmMax/15000),u,72,9,c.dim,nil,'center') end
+      if tick.label then self.text(tick.label,u,72,9,c.dim,nil,'center',32) end
     end
   end
   -- Exactly the same image rectangle, strip boundaries, projection and skew
@@ -238,7 +246,7 @@ function M.new(cfg, width, height)
       self.pedals[side][i]=gaugeQuad(side,bottom-220/PEDAL_SEGMENTS+2,bottom,'assets/curved_pedal_segments.png')
     end
   end
-  for i=1,48 do self.rpm[i]=self.quad(430+(i-1)*7.5,46,7.7,5) end
+  for i=1,48 do self.rpm[i]=self.quad(430+(i-1)*7.5,46,7.5,5) end
   local gearCount=math.max(1,math.min(12,cfg.gearCount or 8))
   local gearStep=344/gearCount
   local gearBox=math.min(36,gearStep-4)
@@ -380,15 +388,17 @@ function M.new(cfg, width, height)
       self.text(label,u,-12-size*(pulse-1)/2,size*pulse,color,nil,'center',(gearStep-5)*pulse)
     end
     if t.gear>gearCount then self.text(t.gear,820,26,24,c.white,nil,'center') end
-    local rpm=math.max(0,math.min(1,t.rpm/cfg.rpmMax))*48
+    local fraction=RPM.fraction(t.rpm,cfg.rpmMax)
+    local atLimit=fraction>=0.9
+    local rpm=fraction*48
     for i=1,48 do
       self.draw(self.rpm[i],c.inactive)
       local f=math.max(0,math.min(1,rpm-(i-1)))
       if f>0 then
         local z=(i-1)/47
-        local atLimit=t.rpm>11000
-        self.draw(self.rpm[i],atLimit and rgbm(1,0.25,0.22,opacity*f) or
-          rgbm((47-4*z)/255,(224+3*z)/255,(208-86*z)/255,opacity*f))
+        local segment=f==1 and self.rpm[i] or self.quad(430+(i-1)*7.5,46,7.5*f,5)
+        self.draw(segment,atLimit and rgbm(1,0.25,0.22,opacity) or
+          rgbm((47-4*z)/255,(224+3*z)/255,(208-86*z)/255,opacity))
       end
     end
   end

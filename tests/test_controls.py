@@ -152,7 +152,7 @@ class ControlsTests(unittest.TestCase):
           assert(statusCalls==0 and not headers['Live status'] and not headers['Car overrides'])
           assert(not buttons['Add current car to force-on'] and buttons['Test chime'] and buttons['Reset section'])
           assert(combos['##drsSound'] and combos['##triggerMode'])
-          assert(texts['The selected sound could not play. Choose a readable WAV from the sounds folder.'])
+          assert(texts['Sound file not found or unreadable. Put drs_chime.wav in HaloHUD/sounds/ and reload settings.'])
           controlTab='Advanced'
           script.windowMain();assert(sections['DRS tuning'] and not sections.Diagnostics and not sections['Live telemetry'])
           controlTab='General';toggleDebug=true;script.windowMain();toggleDebug=false

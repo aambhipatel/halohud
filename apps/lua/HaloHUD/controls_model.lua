@@ -8,7 +8,7 @@ M.sections={
   elements={'showLeft','showCenter','showRight','outerArc'},
   appearance={'units','names','theme','opacity'},
   animations={'leaderboardDuration','gearDuration','aeroDuration'},
-  sound={'drsEnabled','drsVolume','drsSound','drsTriggerMode'},
+  sound={'drsEnabled','drsVolume','drsBoost','drsSound','drsTriggerMode'},
   overrides={'drsForceOn','drsForceOff'},
   tuning={'drsCooldown','drsMargin','drsFreeSeconds'},
   diagnostics={'demo','profileCPU','debugDRS','debugDRSActive'}
@@ -16,7 +16,7 @@ M.sections={
 
 function M.reset(section,schema,set)
   for _,key in ipairs(M.sections[section]) do
-    set(key,schema[key][2])
+    set(key,schema[key][2],'reset '..section)
   end
 end
 

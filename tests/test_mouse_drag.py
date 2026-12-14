@@ -148,20 +148,60 @@ class MouseDragTests(unittest.TestCase):
         self.assertEqual(float(saved['Y_OFFSET']),0)
         self.assertEqual(saved['LOCK_HUD_POSITION'],'0')
 
-    def test_hiding_during_drag_commits_position_and_releases_capture(self):
+    def test_hiding_during_drag_discards_preview_and_releases_capture(self):
         h=self.setup_drag();g=h.lua.globals()
         self.set_origin(h)
         self.pointer(h,down=True,click=True)
         self.pointer(h,16,4,down=True)
         g.hudUI.appsHidden=True
         g.script.update(.41)
-        self.assertEqual(h.saves,1)
-        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),16)
+        self.assertEqual(h.saves,0)
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),0)
         captures=g.captures
         self.assertFalse(h.frame(0))
         g.hudUI.appsHidden=False
         self.pointer(h,30,40,down=True)
         self.assertEqual(g.captures,captures)
+
+
+    def test_restart_invalid_sizes_and_stale_release_preserve_offsets(self):
+        h=self.setup_drag(overrides={'X_OFFSET':-50,'Y_OFFSET':60,'DEBUG_MODE':1})
+        g=h.lua.globals()
+        original=h.frame(0)[0]
+        h.lua.execute('layoutLogs={};ac.log=function(s) layoutLogs[#layoutLogs+1]=s end')
+        for w,v in [(0,0),(32,32),(-1,1080),(float('nan'),1080),(1920,float('inf'))]:
+            self.set_origin(h)
+            self.pointer(h,down=True,click=True)
+            self.pointer(h,10,20,down=True)
+            g.sessionStartCallback(0,True)
+            g.hudUI.windowSize.x,g.hudUI.windowSize.y=w,v
+            self.assertEqual(h.frame(0),[])
+            self.assertEqual(h.frame(0),[])
+            g.hudUI.windowSize.x,g.hudUI.windowSize.y=1920,1080
+            self.pointer(h,-20,-30,release=True)
+            self.assertEqual(h.frame(.41)[0],original)
+            self.assertEqual(h.saves,0)
+        log='\\n'.join(g.layoutLogs.values())
+        self.assertEqual(log.count('invalid viewport, skipping layout'),5)
+        self.assertEqual(log.count('session start/restart retained settings'),5)
+        self.assertIn('limits X=',log)
+        self.assertIn('displayed X/Y=-50,60',log)
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),-50)
+        self.assertEqual(float(h.ini['HUD']['Y_OFFSET']),60)
+
+    def test_restart_never_reapplies_legacy_migration(self):
+        h=Harness(overrides={'DRAG_MODE':'false','X_OFFSET':-40,'Y_OFFSET':18})
+        del h.ini['HUD']['LOCK_HUD_POSITION']
+        g=h.lua.globals()
+        h.frame(0)
+        h.lua.execute("ui.button=function(label) return label=='Reload config.ini' end;script.windowMain()")
+        for _ in range(5):
+            g.sessionStartCallback(0,True)
+            h.frame(.41)
+        self.assertEqual(h.saves,1)
+        self.assertEqual(h.ini['HUD']['LOCK_HUD_POSITION'],'1')
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),-40)
+        self.assertEqual(float(h.ini['HUD']['Y_OFFSET']),18)
 
 
 if __name__=='__main__': unittest.main()

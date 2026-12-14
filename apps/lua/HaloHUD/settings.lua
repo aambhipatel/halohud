@@ -1,7 +1,9 @@
 -- One schema for defaults, compatibility reads, range clamps and saving.
+local RPM=require('rpm_scale')
 local M={}
 M.schema={
   drsEnabled={'DRS_CHIME_ENABLED',false}, drsTriggerMode={'DRS_TRIGGER_MODE','AUTO'}, drsVolume={'DRS_CHIME_VOLUME',0.65,0,1},
+  drsBoost={'DRS_CHIME_BOOST',1,1,3},
   drsCooldown={'DRS_COOLDOWN_SECONDS',1.5,1.5,10},
   drsMargin={'DRS_ACTIVATION_MARGIN_M',40,0,200},
   drsFreeSeconds={'DRS_FREE_USE_SECONDS',2,0.5,10},
@@ -62,14 +64,15 @@ function M.diagnostics(c,result)
   result.profile=debug and c.profileCPU
 end
 
-function M.read(ini)
+function M.read(ini,skipMigration)
   local c={}
   for k,d in pairs(M.schema) do
     local v=d[2]
     if ini then v=ini:get('HUD',d[1],d[2]) end
     c[k]=clean(v,d)
   end
-  local migratedLock=legacyLock(ini)
+  local migratedLock
+  if not skipMigration then migratedLock=legacyLock(ini) end
   if migratedLock~=nil then c.lockHUD=migratedLock end
   if c.drsTriggerMode~='SPLINE' then c.drsTriggerMode='AUTO' end
   c.strips=math.floor(c.strips)
@@ -83,19 +86,17 @@ function M.read(ini)
   end
   return c,migratedLock~=nil
 end
-function M.effective(c,id,car)
+function M.effective(c,id,car,engineLimit)
   local e={}; for k,v in pairs(c) do e[k]=v end
   local p=c.carProfile
   e.profileActive=p and p.enabled and id==p.carId or false
+  local liveLimit=car and car.physicsAvailable~=false and car.rpmLimiter or nil
+  e.rpmMax,e.rpmSource=RPM.select(e.profileActive and p,liveLimit,engineLimit,c.revLimit,c.rpmMax)
+  e.revLimit=e.rpmMax
   e.powertrainSource='generic configuration'
   if e.profileActive then
     local live=p.live and car and car.physicsAvailable~=false
-    local limiter=live and car.rpmLimiter or 0
     local gears=live and car.gearCount or 0
-    if p.rpmMax>0 then e.rpmMax=p.rpmMax
-    elseif type(limiter)=='number' and limiter>0 then e.rpmMax=limiter end
-    if p.revLimit>0 then e.revLimit=p.revLimit
-    elseif type(limiter)=='number' and limiter>0 then e.revLimit=limiter end
     if p.gears>0 then e.gearCount=math.floor(p.gears)
     elseif type(gears)=='number' and gears>0 then e.gearCount=math.floor(gears) end
     e.gearCount=math.max(1,math.min(12,e.gearCount))
