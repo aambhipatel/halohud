@@ -60,6 +60,8 @@ class Harness:
               inWindow=true
             end,
             endTransparentWindow=function() assert(inWindow); inWindow=false end,
+            drawRectFilled=function() assert(inWindow) end,
+            drawLine=function() assert(inWindow) end,
             drawImageQuad=function(...) assert(inWindow); py_record(...) end,
             text=function() end, textWrapped=function() end,
             windowHovered=function() return false end, mousePos=function() return vec2(-1,-1) end,

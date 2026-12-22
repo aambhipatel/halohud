@@ -319,17 +319,44 @@ function M.new(cfg, width, height, previewX, previewY)
     else self.text('--',0,193,13,c.dim,nil,'center',nil,true) end
   end
 
+  local function drawOpponent(row,y,alpha,position)
+    if alpha<=0.001 then return end
+    local dim=rgbm(c.dim.r,c.dim.g,c.dim.b,opacity*alpha)
+    local white=rgbm(1,1,1,opacity*alpha)
+    self.text(position or row.position,-779,y+2,23,dim,'names')
+    self.text(row.name,-723,y,29,white,'names',nil,354)
+  end
+
+  local function drawChange(change,y)
+    if change.alpha<=.001 then return end
+    local up=change.gain>0
+    local color=rgba(up and {82,245,150} or {255,90,85},opacity*change.alpha)
+    local x=-464
+    y=y+15+(up and 12 or -12)*(1-change.entry)
+    local head=self.quad(x-14,up and y-17 or y,28,17)
+    if up then
+      head[2]=self.point(x-1,y-17)
+      head[3]=self.point(x+1,y-17)
+    else
+      head[4]=self.point(x+1,y+17)
+      head[5]=self.point(x-1,y+17)
+    end
+    self.draw(head,color)
+    self.rect(x-5,up and y or y-14,10,14,color)
+    self.rect(x+20,y-2,19,5,color)
+    if up then self.rect(x+27,y-9,5,19,color) end
+    self.text(tostring(math.abs(change.gain)),x+43,y-12,25,color,'names',nil,50)
+  end
+
   local function drawRows(t,board)
     if board then
-      local alpha=board.opponentAlpha
-      if alpha>0.001 then
-        local dim=rgbm(c.dim.r,c.dim.g,c.dim.b,opacity*alpha)
-        local white=rgbm(1,1,1,opacity*alpha)
-        self.text(board.opponent.position,-779,board.o.x+2,23,dim,'names')
-        self.text(board.opponent.name,-723,board.o.x,29,white,'names',nil,354)
-      end
-      self.text(t.player.position,-779,board.p.x+4,23,c.accent,'names')
-      self.text(t.player.name,-723,board.p.x,31,c.accent,'names',nil,354)
+      local change=board.passed or board.loss
+      if change then drawOpponent(change,change.y,change.fade) end
+      drawOpponent(board.opponent,board.o.x,board.opponentAlpha,
+        board.loss and board.loss.rivalPosition)
+      self.text(change and change.playerPosition or t.player.position,-779,board.p.x+4,23,c.accent,'names')
+      self.text(t.player.name,-723,board.p.x,31,c.accent,'names',nil,change and 227 or 354)
+      if change then drawChange(change,board.p.x) end
     else
     if t.leaderFirst then
       self.text(t.player.position,-779,-49.5,23,c.accent,'names')

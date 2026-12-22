@@ -1,6 +1,6 @@
 # HaloHUD for Assetto Corsa
 
-**Version 1.13.0 · Assetto Corsa + CSP · MIT**
+**Version 1.13.1 · Assetto Corsa + CSP · MIT**
 
 An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws a curved teal-and-navy HUD around the cockpit view using a CSP Lua app and original artwork.
 
@@ -47,7 +47,7 @@ Do not install `docs`, `source`, `tests` or previews into the game. The app does
 
 ### Position and configure the HUD
 
-With the in-game cursor visible, left-drag the HUD from its body. Double-click the HUD to reset its position. Turn on **General → Lock HUD position** to prevent both actions. The **HUD** tab also offers scale, offsets, curvature and individual panel scales. Under **HUD → Elements**, you can hide the leaderboard, center speedometer and gauges, or right aero/gear/RPM panel independently. The remaining zones stay in place.
+With the in-game cursor visible, left-drag the HUD from its body. Double-click the HUD to reset its position. Turn on **General → Lock HUD position** to prevent both actions. The **HUD** tab also offers scale, offsets, curvature and individual panel scales. Under **HUD → Elements**, you can hide the leaderboard, center speedometer and gauges, or right aero/gear/RPM panel independently. The remaining zones stay in place. Hover a visible HUD zone and click its X to hide the HUD. Use **General → Show HUD** to bring it back.
 
 Edits auto-save to `config.ini` after 0.4 seconds without changes. For dragging, the timer starts when you release. **Save config.ini** writes immediately, and **Reload config.ini** reads external edits. Section resets ask for confirmation.
 
@@ -152,7 +152,13 @@ The Formula Ultra profile uses available live powertrain data for the exact car 
 
 ## Changelog
 
-Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.13.0. Documentation and publishing changes are tracked separately.
+Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.13.1. Documentation and publishing changes are tracked separately.
+
+### 1.13.1 — Leaderboard position changes and quick HUD hiding
+
+- The leaderboard now shows drivers trading places. A green up arrow shows positions gained and a red down arrow shows positions lost. Quick changes in the same direction add up while the indicator is visible.
+- Demo mode now shows Russell passing Bearman and then losing the place back to him.
+- Hover over a visible HUD panel and click the X to hide the entire HUD, even when its position is locked. Turn **General → Show HUD** back on to restore it.
 
 ### 1.13.0 — Adaptive RPM scale, DRS chime boost and saved settings
 

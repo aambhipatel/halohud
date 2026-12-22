@@ -2,6 +2,50 @@ import unittest
 from headless import Harness
 
 class LeaderboardMotionTests(unittest.TestCase):
+    def test_pass_swap_hold_and_return(self):
+        h=Harness();h.lua.execute("""
+          local M=require('leaderboard_motion')
+          for _,ms in ipairs({200,450,900}) do
+            local s=M.new()
+            local t={player={position='5'},ahead={position='4',name='A'}}
+            M.update(s,t,0,ms)
+            t.player.position='4';t.ahead={position='3',name='B'}
+            local function step(n)
+              for i=1,n do M.update(s,t,ms/22500,ms) end
+            end
+            step(10)
+            assert(s.passed.name=='A' and s.passed.fade<.1 and s.opponentAlpha==0)
+            step(12)
+            assert(s.p.x==-45.5 and s.passed.y==27 and s.passed.position=='5')
+            assert(s.passed.playerPosition=='4' and s.passed.gain==1 and s.passed.alpha==1)
+            step(58)
+            assert(s.p.x==30.5 and s.opponent.name=='B' and s.opponentAlpha==1)
+            assert(s.passed.alpha==1 and s.passed.fade==0)
+            step(25)
+            assert(not s.passed and s.p.v==0)
+          end
+        """)
+
+    def test_rapid_pass_and_interrupted_hold(self):
+        h=Harness();h.lua.execute("""
+          local M=require('leaderboard_motion')
+          for _,ms in ipairs({200,450,900}) do
+            local s=M.new()
+            local t={player={position='5'},ahead={position='4',name='A'}}
+            M.update(s,t,0,ms)
+            t.player.position='4';t.ahead={position='3',name='B'}
+            for i=1,28 do M.update(s,t,ms/28000,ms) end
+            local y=s.p.x
+            t.player.position='2';t.ahead={position='1',name='C'}
+            M.update(s,t,0,ms)
+            assert(s.p.x==y and s.passed.name=='B' and s.passed.fade>.999)
+            for i=1,28 do M.update(s,t,ms/28000,ms) end
+            assert(s.passed.gain==3 and s.passed.alpha==1)
+            t.player.position='1';t.leaderFirst=true
+            M.update(s,t,.016,ms);assert(not s.passed and s.o.v>0)
+          end
+        """)
+
     def test_vertical_swap_reversal_and_solo_fade(self):
         h=Harness();h.lua.execute("""
           local M=require('leaderboard_motion');local s=M.new()
@@ -76,7 +120,32 @@ class LeaderboardMotionTests(unittest.TestCase):
           for i=1,120 do M.update(s,t,1/60,450) end
           assert(s.p.x==30.5 and s.p.v==0)
           t.player.position='13';t.ahead.position='12'
-          M.update(s,t,.016,450);assert(s.p.x>30.5 and s.p.v>0)
+          for i=1,15 do M.update(s,t,.02,450) end
+          assert(s.p.x==-45.5 and s.loss.playerPosition=='12' and s.loss.rivalPosition=='13')
+          for i=1,12 do M.update(s,t,.02,450) end
+          assert(s.p.v>0 and s.o.x<s.p.x and s.loss.playerPosition=='13')
+          assert(s.loss.rivalPosition=='12' and s.loss.gain==-1)
+          for i=1,10 do M.update(s,t,.02,450) end
+          assert(s.p.x==30.5 and s.o.x==-49 and s.loss.alpha==1)
+          for i=1,70 do M.update(s,t,.02,450) end
+          assert(not s.loss and s.opponentAlpha==1)
+        """)
+
+    def test_loss_of_lead_stacked_losses_and_recovery(self):
+        h=Harness();h.lua.execute("""
+          local M=require('leaderboard_motion');local s=M.new()
+          local t={leaderFirst=true,player={position='1'},ahead={position='2',name='A'}}
+          M.update(s,t,0,450)
+          t.leaderFirst=false;t.player.position='2';t.ahead.position='1'
+          M.update(s,t,.02,450);assert(s.p.v>0 and s.loss.gain==-1)
+          for i=1,22 do M.update(s,t,.02,450) end
+          t.player.position='3';t.ahead={position='2',name='B'}
+          M.update(s,t,.02,450);assert(s.loss.gain==-2)
+          t.player.position='2';t.ahead={position='1',name='A'}
+          M.update(s,t,.02,450);assert(not s.loss and s.passed.gain==1)
+          t.player.position='3';t.ahead={position='2',name='B'}
+          M.update(s,t,.02,450);assert(not s.passed and s.loss.gain==-1)
+          t.solo=true;M.update(s,t,.02,450);assert(not s.loss)
         """)
 
     def test_opponent_change_and_unchanged_frames(self):

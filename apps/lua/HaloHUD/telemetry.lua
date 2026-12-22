@@ -178,7 +178,7 @@ function M.demo(out, t, mode)
   out.player = {position='13', name=M.name('George Russell', mode)}
   -- Exercise every board transition in demo, not just the telemetry gauges.
   local phase=math.floor((t%24)/6)
-  if phase==1 then out.player.position='12';out.ahead.position='11'
+  if phase==1 and t%24<9 then out.player.position='12';out.ahead.position='11';out.ahead.name=M.name('Lando Norris',mode)
   elseif phase==2 then out.leaderFirst=true;out.player.position='1';out.ahead.position='2'
   elseif phase==3 then out.solo=true;out.player.position='1';out.ahead.position='';out.ahead.name='' end
   return out

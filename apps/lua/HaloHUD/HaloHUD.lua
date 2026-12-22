@@ -1,4 +1,4 @@
--- HaloHUD for Assetto Corsa 1.13.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.13.1, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
@@ -60,7 +60,10 @@ local function layoutLog(reason,screen)
   pcall(ac.log,'[HaloHUD layout] '..message)
 end
 
+local setControl
+local pressedClose
 local function cancelDrag()
+  pressedClose=nil
   if drag.previewX~=nil then renderer=nil end
   drag.startX,drag.previewX,drag.previewY,drag.doubleClick=nil,nil,nil,false
 end
@@ -355,14 +358,25 @@ local function moveHUD(x,y)
   return true
 end
 
-local function overHUD(x,y,regions)
+local function hoveredHUDRegion(x,y,regions)
   for _,r in ipairs(regions) do
-    if HUDDrag.contains(x,y,r.left,r.top,r.right,r.bottom) then return true end
+    if HUDDrag.contains(x,y,r.left,r.top,r.right,r.bottom) then return r end
   end
-  return false
 end
 
-local function dragHUD(uiState)
+local CLOSE_SIZE=24
+local closeBackground=rgbm(.04,.08,.12,.96)
+local closeHighlight=rgbm(.24,.32,.40,1)
+local closeInk=rgbm(.95,.98,1,1)
+
+local function drawClose(x,y,hovered)
+  ui.drawRectFilled(vec2(x,y),vec2(x+CLOSE_SIZE,y+CLOSE_SIZE),
+    hovered and closeHighlight or closeBackground,4)
+  ui.drawLine(vec2(x+8,y+8),vec2(x+16,y+16),closeInk,2)
+  ui.drawLine(vec2(x+16,y+8),vec2(x+8,y+16),closeInk,2)
+end
+
+local function HUDInteraction(uiState,screen)
   local mouse=ui.mousePos()
   local valid=mouse.x>=0 and mouse.y>=0
   local b=renderer.drag
@@ -398,14 +412,38 @@ local function dragHUD(uiState)
     return
   end
 
+  if pressedClose then
+    local x,y=pressedClose.x,pressedClose.y
+    local hovered=valid and HUDDrag.contains(mouse.x,mouse.y,x,y,x+CLOSE_SIZE,y+CLOSE_SIZE)
+    ui.captureMouse()
+    if ui.mouseReleased() then
+      pressedClose=nil
+      if hovered then setControl('enabled',false);return end
+    elseif ui.mouseDown() then return x,y,hovered
+    else pressedClose=nil end
+  end
+
   local clicked,doubleClicked=ui.mouseClicked(),ui.mouseDoubleClicked()
-  local over=valid and overHUD(mouse.x,mouse.y,b.regions)
-    and not overOtherUI(uiState,mouse.x,mouse.y)
-  if clicked then drag.doubleClick=over end
-  if not over then
+  local region=valid and hoveredHUDRegion(mouse.x,mouse.y,b.regions)
+  if region and overOtherUI(uiState,mouse.x,mouse.y) then region=nil end
+  if clicked then drag.doubleClick=not not region end
+  if not region then
     if doubleClicked then drag.doubleClick=false end
     return
   end
+  -- Place the button inside the hovered region so the cursor can reach it.
+  local x=math.max(0,region.right-CLOSE_SIZE-2)
+  local y=math.max(0,math.min(screen.y-CLOSE_SIZE,region.top+2))
+  local hovered=HUDDrag.contains(mouse.x,mouse.y,x,y,x+CLOSE_SIZE,y+CLOSE_SIZE)
+  if hovered then
+    drag.doubleClick=false
+    if clicked or doubleClicked then
+      pressedClose={x=x,y=y}
+      ui.captureMouse()
+    elseif not ui.mouseDown() then ui.setTooltip('Hide HUD. Turn it back on with Show HUD in General.') end
+    return x,y,true
+  end
+  if cfg.lockHUD then return x,y,false end
   if doubleClicked and drag.doubleClick then
     ui.captureMouse()
     drag.doubleClick=false
@@ -421,6 +459,7 @@ local function dragHUD(uiState)
 
   if drag.startX or not ui.mouseDown() then ui.setMouseCursor(ui.MouseCursor.ResizeAll) end
   if not ui.mouseDown() then ui.setTooltip('Drag to move. Double-click to reset the HUD position.') end
+  if not drag.startX then return x,y,false end
 end
 
 function script.drawHUD()
@@ -442,15 +481,14 @@ function script.drawHUD()
   if not renderer.visible then cancelDrag();return end
   -- The overlay never takes focus or covers other apps with an input window.
   ui.beginTransparentWindow('HaloHUD:overlay',vec2(0,0),screen,true,false)
-  if not cfg.lockHUD and cfg.opacity>0 then
-    dragHUD(uiState)
+  local closeX,closeY,closeHovered
+  if cfg.opacity>0 then closeX,closeY,closeHovered=HUDInteraction(uiState,screen)
+  else cancelDrag() end
+  if enabled then
     fitRenderer(screen)
-  else
-    local wasDragging=drag.previewX~=nil
-    cancelDrag()
-    if wasDragging then fitRenderer(screen) end
+    renderer.render(state)
+    if closeX then drawClose(closeX,closeY,closeHovered) end
   end
-  renderer.render(state)
   ui.endTransparentWindow()
   if diagnostics.profile then
     cpu.draw=(os.preciseClock()-start)*1000
@@ -461,7 +499,7 @@ end
 -- Controls call the same runtime actions regardless of which tab is visible.
 local Controls=require('controls')
 local controls
-local function setControl(key,value,source)
+setControl=function(key,value,source)
   if cfg[key]==value then return end
   cfg[key]=value
   if key=='showLeft' or key=='showCenter' or key=='showRight' then

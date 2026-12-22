@@ -204,4 +204,27 @@ class MouseDragTests(unittest.TestCase):
         self.assertEqual(float(h.ini['HUD']['Y_OFFSET']),18)
 
 
+    def test_hover_close_hides_locked_hud_and_can_be_reenabled(self):
+        h=self.setup_drag(overrides={'LOCK_HUD_POSITION':1})
+        g=h.lua.globals()
+        h.lua.execute('''
+          ui.drawRectFilled=function(p1,p2) closeCenterX=(p1.x+p2.x)/2;closeCenterY=(p1.y+p2.y)/2 end
+        ''')
+        self.assertIsNone(g.closeCenterX)
+        self.set_origin(h)
+        self.pointer(h)
+        g.originX,g.originY=g.closeCenterX,g.closeCenterY
+        self.pointer(h,down=True,click=True)
+        self.pointer(h,-40,release=True)  # A release outside the X cancels the click.
+        self.assertTrue(h.commands)
+        self.pointer(h,down=True,click=True)
+        self.pointer(h,release=True)
+        self.assertFalse(h.commands)
+        h.frame(.41)
+        self.assertEqual(h.ini['HUD']['ENABLED'],'0')
+        self.assertEqual(float(h.ini['HUD']['X_OFFSET']),0)
+        h.lua.execute("controlTab='General';ui.checkbox=function(label) return label=='Show HUD' end;script.windowMain()")
+        self.assertTrue(h.frame(.41))
+        self.assertEqual(h.ini['HUD']['ENABLED'],'1')
+
 if __name__=='__main__': unittest.main()
