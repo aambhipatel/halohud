@@ -1,8 +1,9 @@
--- HaloHUD for Assetto Corsa 1.13.1, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.14.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
 local RPM=require('rpm_scale')
+local Flags=require('race_flags')
 local rpmContext={}
 local Renderer=require('renderer')
 local HUDDrag=require('hud_drag')
@@ -70,6 +71,7 @@ end
 
 local function onSessionStart()
   rpmContext={}
+  Flags.update(state,nil,nil,0)
   layoutLog('session start/restart before layout reset')
   cancelDrag()
   renderer=nil
@@ -291,6 +293,7 @@ local function updateTelemetry(dt,sim,car,carID,mode)
       end
     end
   end
+  Flags.update(state,sim,mode=='live' and car or nil,dt)
   state.leaderboardMotion=LeaderboardMotion.update(leaderboardMotion,state,dt,cfg.leaderboardDuration)
   local motion=GearMotion.update(gearMotion,state.gear,dt,cfg.gearDuration)
   state.gearPosition=motion.position;state.slotLetter=motion.letter;state.slotScale=motion.scale

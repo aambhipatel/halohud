@@ -267,6 +267,13 @@ Then enable **Test cue when DRS opens** and activate DRS. This diagnostic substi
 For a spline-mode check at Las Vegas, select **Zone entry (spline)** and cross a `START` moving forward. Repeat in **DRS availability (auto)** with `f1_2020_mercedes` and debug logging enabled. Confirm leaving and entering `ZONE_1` changes availability without a false free-use classification caused by stopping inside the zone. With the car in `DRS_FORCE_ON` and the selector set to auto, expect the same spline behavior. For volume, compare `AudioEvent gain` and any `gain restore/readback` line across identical button presses from the same camera. Audible loudness still needs an in-game comparison.
 
 
+## Live race flag checks
+
+- [ ] Start a race and compare the green banner with CSP's Start signal. Check that ordinary laps with no flag stay clear.
+- [ ] Approach a yellow flag and verify both scrolling banners align with the panel edges. Confirm the thin ring flashes twice per second. When Caution clears to None, check for three seconds of green and then a clear HUD.
+- [ ] Check that blue and finish flags clear the banners. Pause, restart, switch to practice and enter replay. Confirm there are no stale warnings.
+- [ ] Hide each HUD zone in turn and try different panel scales and curvature. Check that each flag indicator follows its own zone.
+
 ## Adaptive RPM checks
 
 - [ ] Enable Debug Mode and the right zone. Test at least three cars with different limits, including f1_2020_mercedes, a lower-revving road car and a third car with a different limiter. Record the [HaloHUD RPM] candidates, selected source and applied maximum for each.

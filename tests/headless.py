@@ -61,6 +61,7 @@ class Harness:
             end,
             endTransparentWindow=function() assert(inWindow); inWindow=false end,
             drawRectFilled=function() assert(inWindow) end,
+            drawCircle=function() assert(inWindow) end,
             drawLine=function() assert(inWindow) end,
             drawImageQuad=function(...) assert(inWindow); py_record(...) end,
             text=function() end, textWrapped=function() end,
@@ -73,7 +74,7 @@ class Harness:
           }
           os.preciseClock=py_clock
           ac={
-            SessionType={Race=3},
+            SessionType={Race=3}, FlagType={None=0,Start=1,Caution=2,Finished=13,FasterCar=12},
             onRelease=function(callback) releaseCallback=callback end,
             onSessionStart=function(callback) sessionStartCallback=callback end,
             INIConfig={load=function() return {

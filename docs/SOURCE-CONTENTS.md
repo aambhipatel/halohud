@@ -1271,11 +1271,12 @@ return {["labels"]={["texture"]="assets/labels.png",["cap"]=52,["glyphs"]={["32"
 ## apps/lua/HaloHUD/HaloHUD.lua
 
 ````lua
--- HaloHUD for Assetto Corsa 1.13.1, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.14.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
 local RPM=require('rpm_scale')
+local Flags=require('race_flags')
 local rpmContext={}
 local Renderer=require('renderer')
 local HUDDrag=require('hud_drag')
@@ -1343,6 +1344,7 @@ end
 
 local function onSessionStart()
   rpmContext={}
+  Flags.update(state,nil,nil,0)
   layoutLog('session start/restart before layout reset')
   cancelDrag()
   renderer=nil
@@ -1564,6 +1566,7 @@ local function updateTelemetry(dt,sim,car,carID,mode)
       end
     end
   end
+  Flags.update(state,sim,mode=='live' and car or nil,dt)
   state.leaderboardMotion=LeaderboardMotion.update(leaderboardMotion,state,dt,cfg.leaderboardDuration)
   local motion=GearMotion.update(gearMotion,state.gear,dt,cfg.gearDuration)
   state.gearPosition=motion.position;state.slotLetter=motion.letter;state.slotScale=motion.scale
@@ -2280,7 +2283,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [ABOUT]
 NAME = HaloHUD for Assetto Corsa
 AUTHOR = HaloHUD contributors
-VERSION = 1.13.1
+VERSION = 1.14.0
 DESCRIPTION = Unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa.
 REQUIRED_VERSION = 2651
 
@@ -2297,6 +2300,47 @@ MIN_SIZE = 390, 340
 
 [UI_CALLBACKS]
 IN_GAME = drawHUD
+
+````
+
+## apps/lua/HaloHUD/race_flags.lua
+
+````lua
+-- CSP has a race-start signal but no dedicated green-flag enum.
+local M={}
+local CLEAR_SECONDS=3
+
+function M.update(state,sim,car,dt)
+  if not car or sim.raceSessionType~=ac.SessionType.Race or sim.isSessionStarted==false
+      or sim.isReplayActive or sim.isReplayOnlyMode or car.isRaceFinished then
+    state.flag,state.flagTime,state.clearTime=nil,0,0
+    return
+  end
+  if state.flagSession~=sim.currentSessionIndex then
+    state.flagSession=sim.currentSessionIndex
+    state.flag,state.clearTime=nil,0
+  end
+  local elapsed=sim.isPaused and 0 or math.max(0,dt)
+  local signal=sim.raceFlagType
+  local nextFlag
+  if signal==ac.FlagType.Caution then
+    nextFlag='yellow'
+    state.clearTime=CLEAR_SECONDS
+  elseif signal==ac.FlagType.Start then
+    nextFlag='green'
+    state.clearTime=0
+  elseif signal==ac.FlagType.None and state.clearTime>0 then
+    if state.flag=='green' then state.clearTime=state.clearTime-elapsed end
+    if state.clearTime>0 then nextFlag='green' end
+  else
+    state.clearTime=0
+  end
+  if nextFlag and nextFlag==state.flag then state.flagTime=state.flagTime+elapsed
+  else state.flagTime=0 end
+  state.flag=nextFlag
+end
+
+return M
 
 ````
 
@@ -2735,6 +2779,63 @@ function M.new(cfg, width, height, previewX, previewY)
     end
   end
 
+  -- The panel masks start ten pixels below their atlas origin. Match the
+  -- top corners in build_assets.py and project the text with the same skew.
+  local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity)}
+  local ink=rgba({5,9,8},opacity)
+  local banners={}
+  local function addBanner(group,start,finish)
+    local panel={group=group,start=start,width=finish-start,background={}}
+    for i=0,n-1 do
+      local u=start+panel.width*i/n
+      panel.background[i+1]=self.quad(u,-118,panel.width/n,36,nil,nil,false,group)
+    end
+    banners[#banners+1]=panel
+  end
+  if left then addBanner('left',-813,-333) end
+  if right then addBanner('right',333,813) end
+  local font=glyphs.labels
+  local function makeCaption(text)
+    local caption={width=0}
+    local scale=23/font.cap
+    for i=1,#text do
+      local glyph=font.glyphs[tostring(text:byte(i))]
+      if text:byte(i)~=32 then
+        caption[#caption+1]={x=caption.width+glyph.x*scale,y=-112+(glyph.y+font.cap)*scale,
+          width=glyph.w*scale,height=glyph.h*scale,uv=glyph.uv}
+      end
+      caption.width=caption.width+glyph.advance*scale+1
+    end
+    caption.width=caption.width+32
+    return caption
+  end
+  local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG')}
+  local function drawBanner(panel,caption,color,time)
+    for _,quad in ipairs(panel.background) do self.draw(quad,color) end
+    local origin=8-(time*80)%caption.width-caption.width
+    while origin<panel.width do
+      for _,g in ipairs(caption) do
+        local x=origin+g.x
+        local a,b=math.max(0,x),math.min(panel.width,x+g.width)
+        if b>a then
+          local uv=g.uv
+          local span=uv[3]-uv[1]
+          local crop={uv[1]+span*(a-x)/g.width,uv[2],uv[1]+span*(b-x)/g.width,uv[4]}
+          self.draw(self.quad(panel.start+a,g.y,b-a,g.height,font.texture,crop,false,panel.group),ink)
+        end
+      end
+      origin=origin+caption.width
+    end
+  end
+
+  local function drawFlag(t)
+    local color=flagColors[t.flag]
+    for _,panel in ipairs(banners) do drawBanner(panel,captions[t.flag],color,t.flagTime) end
+    if center and t.flagTime%0.5<0.25 then
+      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,4*ds*s)
+    end
+  end
+
   function self.render(t)
     self.quads=0
     for i=1,#self.static do local q=self.static[i]; self.draw(q[1],q[2],q[3]) end
@@ -2743,6 +2844,7 @@ function M.new(cfg, width, height, previewX, previewY)
     if center then drawCenter(t) end
     if left then drawRows(t,board) end
     if right then drawPowertrain(t) end
+    if t.flag then drawFlag(t) end
     if center then
       if t.demo then self.text('DEMO',0,-188,8,rgba({159,184,200},opacity*0.45),nil,'center',nil,true,2)
       elseif not t.physics then self.text('PHYSICS N/A',0,244,10,c.dim,nil,'center',nil,true) end
@@ -6034,6 +6136,7 @@ class Harness:
             end,
             endTransparentWindow=function() assert(inWindow); inWindow=false end,
             drawRectFilled=function() assert(inWindow) end,
+            drawCircle=function() assert(inWindow) end,
             drawLine=function() assert(inWindow) end,
             drawImageQuad=function(...) assert(inWindow); py_record(...) end,
             text=function() end, textWrapped=function() end,
@@ -6046,7 +6149,7 @@ class Harness:
           }
           os.preciseClock=py_clock
           ac={
-            SessionType={Race=3},
+            SessionType={Race=3}, FlagType={None=0,Start=1,Caution=2,Finished=13,FasterCar=12},
             onRelease=function(callback) releaseCallback=callback end,
             onSessionStart=function(callback) sessionStartCallback=callback end,
             INIConfig={load=function() return {
@@ -7607,6 +7710,105 @@ if __name__=='__main__': unittest.main()
 
 ````
 
+## tests/test_race_flags.py
+
+````python
+import math
+import unittest
+from headless import Harness
+
+
+class RaceFlagsTests(unittest.TestCase):
+    def setup_race(self, **options):
+        h = Harness(demo='OFF', overrides=options)
+        h.lua.execute('''
+          sim={carsCount=1,currentSessionIndex=0,raceSessionType=ac.SessionType.Race,
+            isSessionStarted=true,raceFlagType=ac.FlagType.None}
+          car={index=0,physicsAvailable=true,racePosition=1,driverName=function() return 'Player' end}
+          ac.getSim=function() return sim end
+          ac.getCar=function() return car end
+          ui.drawCircle=function(p,r,c,n,w) ring={radius=r,color=c,width=w} end
+          local R=require('renderer')
+          local new=R.new
+          R.new=function(...)
+            local r=new(...)
+            local render=r.render
+            r.render=function(t)
+              flag,time=t.flag,t.flagTime
+              render(t)
+            end
+            return r
+          end
+        ''')
+        return h
+
+    def test_live_transitions_and_flash_cadence(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        h.frame(0)
+        self.assertIsNone(g.flag)
+        for signal,flag in [(2,'yellow'),(0,'green')]:
+            g.sim.raceFlagType=signal
+            for dt,visible in [(0,True),(.25,False),(.25,True)]:
+                g.ring=None
+                commands=h.frame(dt)
+                self.assertEqual(g.flag,flag)
+                self.assertEqual(g.ring is not None,visible)
+                if visible:
+                    self.assertEqual(g.ring.width,4)
+                    self.assertEqual(g.ring.radius,169)
+                    self.assertEqual(g.ring.color.r,1 if flag=='yellow' else 0)
+                bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==(1 if flag=='yellow' else 0)
+                      and q[2][1]>.8 and q[2][2]<.2]
+                self.assertEqual(len(bars),24)
+                # Match the inside top corners of the two frame masks.
+                inset=1732*math.sin(333/1650)
+                self.assertAlmostEqual(bars[11][1][2][0],960-inset,places=4)
+                self.assertAlmostEqual(bars[12][1][3][0],960+inset,places=4)
+                self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in commands))
+        h.frame(2.5)
+        self.assertIsNone(g.flag)
+        g.sim.raceFlagType=1
+        h.frame(.1)
+        self.assertEqual(g.flag,'green')
+        g.sim.raceFlagType=12
+        h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_no_stale_flags_on_session_change_or_restart(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        for reset in ('restart','session','replay','practice','finished'):
+            g.sim.raceSessionType=3
+            g.sim.isReplayActive=False
+            g.car.isRaceFinished=False
+            g.sim.raceFlagType=2
+            h.frame(.1)
+            self.assertEqual(g.flag,'yellow')
+            g.sim.raceFlagType=0
+            if reset=='restart': g.sessionStartCallback(0,True)
+            elif reset=='session': g.sim.currentSessionIndex=1
+            elif reset=='replay': g.sim.isReplayActive=True
+            elif reset=='practice': g.sim.raceSessionType=1
+            else: g.car.isRaceFinished=True
+            h.frame(.1)
+            self.assertIsNone(g.flag)
+
+    def test_hidden_zones_and_paused_clock(self):
+        h=self.setup_race(SHOW_LEFT_ZONE=0,SHOW_CENTER_ZONE=0)
+        g=h.lua.globals()
+        g.sim.raceFlagType=2
+        h.frame(.1)
+        g.sim.isPaused=True
+        commands=h.frame(.5)
+        self.assertEqual(g.time,0)
+        self.assertIsNone(g.ring)
+        bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==1 and q[2][1]>.8 and q[2][2]<.2]
+        self.assertEqual(len(bars),12)
+        self.assertTrue(all(q[1][0][0]>960 for q in bars))
+
+````
+
 ## tests/test_race_positions.py
 
 ````python
@@ -8347,12 +8549,13 @@ def main():
     for field in sorted(set(re.findall(r'\bcar\.([A-Za-z_]\w*)',runtime))):
         assert re.search(r'---@field '+re.escape(field)+r'\b',sdk),'Missing car field '+field
     for field in ('carsCount','currentSessionIndex','leaderboard','car','windowSize',
-                  'raceSessionType','racePosition','isConnected','isActive',
+                  'raceSessionType','raceFlagType','racePosition','isConnected','isActive',
                   'appsHidden','uiHidden','wantCaptureMouse','isReplayOnlyMode','isReplayActive','isPaused',
                   'focusedCar','trackLengthM','isSessionStarted','isInMainMenu','cameraInteriorMultiplier','cameraExteriorMultiplier',
                   'cameraTrackMultiplier','volume'):
         assert re.search(r'---@field '+field+r'\b',sdk),'Missing state field '+field
-    for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll'):
+    for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll',
+                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None'):
         assert enum in sdk,'Missing UI enum '+enum
     for method in ('driverName','get','set','save'):
         assert re.search(r'function [\w_]+:'+method+r'\(',sdk),'Missing method '+method

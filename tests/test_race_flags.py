@@ -1,0 +1,93 @@
+import math
+import unittest
+from headless import Harness
+
+
+class RaceFlagsTests(unittest.TestCase):
+    def setup_race(self, **options):
+        h = Harness(demo='OFF', overrides=options)
+        h.lua.execute('''
+          sim={carsCount=1,currentSessionIndex=0,raceSessionType=ac.SessionType.Race,
+            isSessionStarted=true,raceFlagType=ac.FlagType.None}
+          car={index=0,physicsAvailable=true,racePosition=1,driverName=function() return 'Player' end}
+          ac.getSim=function() return sim end
+          ac.getCar=function() return car end
+          ui.drawCircle=function(p,r,c,n,w) ring={radius=r,color=c,width=w} end
+          local R=require('renderer')
+          local new=R.new
+          R.new=function(...)
+            local r=new(...)
+            local render=r.render
+            r.render=function(t)
+              flag,time=t.flag,t.flagTime
+              render(t)
+            end
+            return r
+          end
+        ''')
+        return h
+
+    def test_live_transitions_and_flash_cadence(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        h.frame(0)
+        self.assertIsNone(g.flag)
+        for signal,flag in [(2,'yellow'),(0,'green')]:
+            g.sim.raceFlagType=signal
+            for dt,visible in [(0,True),(.25,False),(.25,True)]:
+                g.ring=None
+                commands=h.frame(dt)
+                self.assertEqual(g.flag,flag)
+                self.assertEqual(g.ring is not None,visible)
+                if visible:
+                    self.assertEqual(g.ring.width,4)
+                    self.assertEqual(g.ring.radius,169)
+                    self.assertEqual(g.ring.color.r,1 if flag=='yellow' else 0)
+                bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==(1 if flag=='yellow' else 0)
+                      and q[2][1]>.8 and q[2][2]<.2]
+                self.assertEqual(len(bars),24)
+                # Match the inside top corners of the two frame masks.
+                inset=1732*math.sin(333/1650)
+                self.assertAlmostEqual(bars[11][1][2][0],960-inset,places=4)
+                self.assertAlmostEqual(bars[12][1][3][0],960+inset,places=4)
+                self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in commands))
+        h.frame(2.5)
+        self.assertIsNone(g.flag)
+        g.sim.raceFlagType=1
+        h.frame(.1)
+        self.assertEqual(g.flag,'green')
+        g.sim.raceFlagType=12
+        h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_no_stale_flags_on_session_change_or_restart(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        for reset in ('restart','session','replay','practice','finished'):
+            g.sim.raceSessionType=3
+            g.sim.isReplayActive=False
+            g.car.isRaceFinished=False
+            g.sim.raceFlagType=2
+            h.frame(.1)
+            self.assertEqual(g.flag,'yellow')
+            g.sim.raceFlagType=0
+            if reset=='restart': g.sessionStartCallback(0,True)
+            elif reset=='session': g.sim.currentSessionIndex=1
+            elif reset=='replay': g.sim.isReplayActive=True
+            elif reset=='practice': g.sim.raceSessionType=1
+            else: g.car.isRaceFinished=True
+            h.frame(.1)
+            self.assertIsNone(g.flag)
+
+    def test_hidden_zones_and_paused_clock(self):
+        h=self.setup_race(SHOW_LEFT_ZONE=0,SHOW_CENTER_ZONE=0)
+        g=h.lua.globals()
+        g.sim.raceFlagType=2
+        h.frame(.1)
+        g.sim.isPaused=True
+        commands=h.frame(.5)
+        self.assertEqual(g.time,0)
+        self.assertIsNone(g.ring)
+        bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==1 and q[2][1]>.8 and q[2][2]<.2]
+        self.assertEqual(len(bars),12)
+        self.assertTrue(all(q[1][0][0]>960 for q in bars))

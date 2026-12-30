@@ -1,5 +1,3 @@
-- The RPM bar now follows the player car's limiter across vehicle models. It retries unavailable readings, falls back to engine.ini or configured values, and adjusts tick labels and fill to the selected range. The red warning starts at 90%.
-- Added a 100–300% Boost slider for both live DRS chimes and Test chime. It defaults to 100%. The README includes WAV preparation tips for onboard driving.
-- Fixed HUD position jumps during session restarts. HaloHUD skips invalid window sizes, cancels interrupted drags and saves mouse movement only on release.
-- Updates now preserve your existing config.ini when installed over the app folder. First launch creates it from defaults.ini, and missing settings use built-in defaults.
-- Expanded Debug Mode logging for limiter selection, peak RPM, HUD positioning and settings changes. Added regression tests and in-game checks for these changes.
+- Added scrolling yellow and green flag banners above the leaderboard and gear panel. A thin ring around the speedometer flashes twice per second in the same color.
+- Connected the banners to CSP race telemetry. Caution shows yellow. Start shows green, and a direct transition from Caution to None shows green for three seconds.
+- Added tests for flag transitions, panel alignment, flash timing, hidden zones and session resets.

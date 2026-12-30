@@ -1,6 +1,6 @@
 # HaloHUD for Assetto Corsa
 
-**Version 1.13.1 · Assetto Corsa + CSP · MIT**
+**Version 1.14.0 · Assetto Corsa + CSP · MIT**
 
 An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws a curved teal-and-navy HUD around the cockpit view using a CSP Lua app and original artwork.
 
@@ -14,6 +14,8 @@ An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws
 - Mouse positioning, live scale/curvature controls, independent panel sizes, themes and an optional outer arc.
 - Automatic settings persistence and visibility that follows **Ctrl+H**.
 - Synthetic demo telemetry, browser previews and reproducible texture generation with bundled OFL fonts.
+
+- Live race flags with scrolling banners and a flashing speedometer ring.
 
 ## Getting started
 
@@ -152,7 +154,13 @@ The Formula Ultra profile uses available live powertrain data for the exact car 
 
 ## Changelog
 
-Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.13.1. Documentation and publishing changes are tracked separately.
+Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.14.0. Documentation and publishing changes are tracked separately.
+
+### 1.14.0 — Live race flags
+
+- Added scrolling yellow and green flag banners above the leaderboard and gear panel. A thin ring around the speedometer flashes twice per second in the same color.
+- Connected the banners to CSP race telemetry. Caution shows yellow. Start shows green, and a direct transition from Caution to None shows green for three seconds.
+- Added tests for flag transitions, panel alignment, flash timing, hidden zones and session resets.
 
 ### 1.13.1 — Leaderboard position changes and quick HUD hiding
 

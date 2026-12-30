@@ -207,6 +207,12 @@ LEADERBOARD_ANIMATION_MS defaults to 450 ms and is clamped to 200–900 ms. The 
 Offline regression coverage includes swap/reversal continuity, solo fade with cached opponent data, highlight projection, resize persistence and duration saving. In AC, verify P1/P2 changes, solo/multiplayer transitions, missing opponents, rapid reversals, all panel scales, Ctrl+H and frame time. Native integration and CPU/GPU cost remain pending.
 
 
+## Race flags
+
+In a live race, HaloHUD reads CSP's raceFlagType each frame. Caution displays yellow and Start displays green. CSP has no separate green flag value. When Caution changes directly to None, HaloHUD shows green for three seconds to mark the return to racing. Other flag types clear the display. Pausing freezes the animation, and a restart clears the previous flag state.
+
+The banners follow the visible leaderboard and gear panels. The speedometer ring flashes for 250 ms and goes dark for 250 ms. Each indicator follows the visibility of its HUD zone.
+
 ## DRS entry chime
 
 Add a WAV to `<Assetto Corsa>/apps/lua/HaloHUD/sounds/`. Name it `drs_chime.wav` or choose an existing file in the **DRS WAV file** picker. Enable **DRS chime** in HaloHUD controls. The app scans the folder on configuration load; **Reload config.ini** rescans and reopens the selected file. Save any pending controls edits first. Audio files in this folder are for local use and excluded from releases. The DRS Chime tab shows a warning when the selected sound is unavailable. Enable Debug Mode in General to see track, car, suppression and override details.
