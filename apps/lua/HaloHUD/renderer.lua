@@ -433,7 +433,7 @@ function M.new(cfg, width, height, previewX, previewY)
   -- The panel masks start ten pixels below their atlas origin. Match the
   -- top corners in build_assets.py and project the text with the same skew.
   local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity),
-    blue=rgba({51,149,255},opacity)}
+    blue=rgba({51,149,255},opacity),checkered=rgba({248,250,252},opacity)}
   local ink=rgba({5,9,8},opacity)
   local banners={}
   local function addBanner(group,start,finish)
@@ -470,7 +470,19 @@ function M.new(cfg, width, height, previewX, previewY)
     return caption
   end
   local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG'),
-    blue=makeCaption('BLUE FLAG')}
+    blue=makeCaption('BLUE FLAG'),checkered=makeCaption('CHECKERED FLAG')}
+  -- Three rows of checks scroll with the caption and share its edge clipping.
+  local finish=captions.checkered
+  local gridStart=finish.width-14
+  for col=0,5 do
+    for row=0,2 do
+      if (row+col)%2==0 then
+        finish[#finish+1]={x=gridStart+12*col,y=-118+12*row,width=12,height=12,
+          uv={0,0,1,1},texture=whiteTexture}
+      end
+    end
+  end
+  finish.width=finish.width+72
   local lastDriver,driverCaption
   local function flagCaption(t)
     if t.flag~='blue' or not t.flagDriver then return captions[t.flag] end
@@ -498,12 +510,27 @@ function M.new(cfg, width, height, previewX, previewY)
     end
   end
 
+  local finishRing
+  local function drawFinishRing()
+    if not finishRing then
+      finishRing={}
+      for i=0,72 do
+        local angle=i*math.pi/36
+        finishRing[i]=self.point(169*math.cos(angle),169*math.sin(angle),true)
+      end
+    end
+    for i=1,72 do
+      ui.drawLine(finishRing[i-1],finishRing[i],i%2==0 and ink or flagColors.checkered,6*ds*s)
+    end
+  end
+
   local function drawFlag(t)
     local color=flagColors[t.flag]
     local caption=flagCaption(t)
     for _,panel in ipairs(banners) do drawBanner(panel,caption,color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
-      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
+      if t.flag=='checkered' then drawFinishRing()
+      else ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s) end
     end
   end
 

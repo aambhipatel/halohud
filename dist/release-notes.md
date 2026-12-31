@@ -1,3 +1,3 @@
-- Added scrolling blue flag banners and a flashing blue speedometer ring when CSP reports a faster car approaching.
-- Both banners show the driver's full name when available. If the car or name is unknown, they show BLUE FLAG alone.
-- Added regression coverage for driver changes, missing car data and flag clearing.
+- Added scrolling CHECKERED FLAG banners with black-and-white checks above the leaderboard and gear panel.
+- The speedometer ring flashes in alternating black and white segments twice per second.
+- The finish animation plays once for five seconds when CSP reports the checkered flag or the player finishes. Restarting the race resets it.

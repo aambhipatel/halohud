@@ -1271,7 +1271,7 @@ return {["labels"]={["texture"]="assets/labels.png",["cap"]=52,["glyphs"]={["32"
 ## apps/lua/HaloHUD/HaloHUD.lua
 
 ````lua
--- HaloHUD for Assetto Corsa 1.14.2, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.14.3, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
@@ -2283,7 +2283,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [ABOUT]
 NAME = HaloHUD for Assetto Corsa
 AUTHOR = HaloHUD contributors
-VERSION = 1.14.2
+VERSION = 1.14.3
 DESCRIPTION = Unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa.
 REQUIRED_VERSION = 2651
 
@@ -2310,6 +2310,7 @@ IN_GAME = drawHUD
 local Telemetry=require('telemetry')
 local M={}
 local GREEN_SECONDS=5
+local FINISH_SECONDS=5
 
 local function blueDriver(state,sim)
   local index=sim.raceFlagCause
@@ -2326,28 +2327,37 @@ end
 
 function M.update(state,sim,car,dt)
   if not car or sim.raceSessionType~=ac.SessionType.Race or sim.isSessionStarted==false
-      or sim.isReplayActive or sim.isReplayOnlyMode or car.isRaceFinished then
+      or sim.isReplayActive or sim.isReplayOnlyMode then
     state.flag,state.flagTime,state.previousSignal=nil,0,nil
+    state.finishSeen=false
     state.flagDriver,state.flagDriverRaw=nil,nil
     return
   end
   if state.flagSession~=sim.currentSessionIndex then
     state.flagSession=sim.currentSessionIndex
     state.flag,state.previousSignal=nil,nil
+    state.finishSeen=false
   end
   local elapsed=sim.isPaused and 0 or math.max(0,dt)
   local signal=sim.raceFlagType
   local previous=state.previousSignal
   state.previousSignal=signal
   local nextFlag
-  if signal==ac.FlagType.FasterCar then
+  -- A finish can be a brief flag or a persistent car state. Play it once
+  -- per race, even if the game reports the two signals on different frames.
+  if signal~=ac.FlagType.FasterCar or state.finishSeen or car.isRaceFinished then
+    state.flagDriver,state.flagDriverRaw=nil,nil
+  end
+  if state.finishSeen or signal==ac.FlagType.Finished or car.isRaceFinished then
+    if not state.finishSeen or (state.flag=='checkered' and state.flagTime+elapsed<FINISH_SECONDS) then
+      nextFlag='checkered'
+    end
+    state.finishSeen=true
+  elseif signal==ac.FlagType.FasterCar then
     nextFlag='blue'
     state.flagDriver=blueDriver(state,sim)
     if not state.flagDriver then state.flagDriverRaw=nil end
-  else
-    state.flagDriver,state.flagDriverRaw=nil,nil
-  end
-  if signal==ac.FlagType.Caution then
+  elseif signal==ac.FlagType.Caution then
     nextFlag='yellow'
   elseif signal==ac.FlagType.Start or signal==ac.FlagType.None then
     -- Start can remain set for the entire race. Only a new edge starts a cue.
@@ -2805,7 +2815,7 @@ function M.new(cfg, width, height, previewX, previewY)
   -- The panel masks start ten pixels below their atlas origin. Match the
   -- top corners in build_assets.py and project the text with the same skew.
   local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity),
-    blue=rgba({51,149,255},opacity)}
+    blue=rgba({51,149,255},opacity),checkered=rgba({248,250,252},opacity)}
   local ink=rgba({5,9,8},opacity)
   local banners={}
   local function addBanner(group,start,finish)
@@ -2842,7 +2852,19 @@ function M.new(cfg, width, height, previewX, previewY)
     return caption
   end
   local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG'),
-    blue=makeCaption('BLUE FLAG')}
+    blue=makeCaption('BLUE FLAG'),checkered=makeCaption('CHECKERED FLAG')}
+  -- Three rows of checks scroll with the caption and share its edge clipping.
+  local finish=captions.checkered
+  local gridStart=finish.width-14
+  for col=0,5 do
+    for row=0,2 do
+      if (row+col)%2==0 then
+        finish[#finish+1]={x=gridStart+12*col,y=-118+12*row,width=12,height=12,
+          uv={0,0,1,1},texture=whiteTexture}
+      end
+    end
+  end
+  finish.width=finish.width+72
   local lastDriver,driverCaption
   local function flagCaption(t)
     if t.flag~='blue' or not t.flagDriver then return captions[t.flag] end
@@ -2870,12 +2892,27 @@ function M.new(cfg, width, height, previewX, previewY)
     end
   end
 
+  local finishRing
+  local function drawFinishRing()
+    if not finishRing then
+      finishRing={}
+      for i=0,72 do
+        local angle=i*math.pi/36
+        finishRing[i]=self.point(169*math.cos(angle),169*math.sin(angle),true)
+      end
+    end
+    for i=1,72 do
+      ui.drawLine(finishRing[i-1],finishRing[i],i%2==0 and ink or flagColors.checkered,6*ds*s)
+    end
+  end
+
   local function drawFlag(t)
     local color=flagColors[t.flag]
     local caption=flagCaption(t)
     for _,panel in ipairs(banners) do drawBanner(panel,caption,color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
-      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
+      if t.flag=='checkered' then drawFinishRing()
+      else ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s) end
     end
   end
 
@@ -7819,7 +7856,7 @@ class RaceFlagsTests(unittest.TestCase):
         self.assertEqual(g.flag,'green')
         g.sim.raceFlagType=13
         h.frame(.1)
-        self.assertIsNone(g.flag)
+        self.assertEqual(g.flag,'checkered')
 
     def test_blue_flag_uses_live_cause_and_clears_stale_names(self):
         h=self.setup_race()
@@ -7897,7 +7934,7 @@ class RaceFlagsTests(unittest.TestCase):
     def test_no_stale_flags_on_session_change_or_restart(self):
         h=self.setup_race()
         g=h.lua.globals()
-        for reset in ('restart','session','replay','practice','finished'):
+        for reset in ('restart','session','replay','practice'):
             g.sim.raceSessionType=3
             g.sim.isReplayActive=False
             g.car.isRaceFinished=False
@@ -7909,9 +7946,50 @@ class RaceFlagsTests(unittest.TestCase):
             elif reset=='session': g.sim.currentSessionIndex=1
             elif reset=='replay': g.sim.isReplayActive=True
             elif reset=='practice': g.sim.raceSessionType=1
-            else: g.car.isRaceFinished=True
             h.frame(.1)
             self.assertIsNone(g.flag)
+
+    def test_finish_flag_and_player_finish_show_once_and_reset(self):
+        for signal in ('flag','player'):
+            with self.subTest(signal=signal):
+                h=self.setup_race()
+                g=h.lua.globals()
+                h.lua.execute('''
+                  checks=0;white=0
+                  ui.drawLine=function(a,b,color,width)
+                    assert(width==6)
+                    checks=checks+1
+                    if color.r>.9 then white=white+1 end
+                  end
+                ''')
+                g.sim.raceFlagType=2
+                h.frame(0)
+                if signal=='flag': g.sim.raceFlagType=13
+                else: g.car.isRaceFinished=True
+                commands=h.frame(.1)
+                self.assertEqual(g.flag,'checkered')
+                self.assertEqual((g.checks,g.white),(72,36))
+                for side in (-1,1):
+                    panel=[q for q in commands if (q[1][0][0]-960)*side>0]
+                    self.assertTrue(any(q[0]=='assets/white.png' and q[2][0]<.03 for q in panel))
+                    self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in panel))
+                g.checks=0
+                g.sim.raceFlagType=0
+                g.car.isRaceFinished=True
+                moved=h.frame(.25)
+                self.assertEqual(g.checks,0)
+                self.assertNotEqual(commands,moved)
+                h.frame(.25)
+                self.assertEqual(g.checks,72)
+                h.frame(4.5)
+                self.assertIsNone(g.flag)
+                h.frame(10)
+                self.assertIsNone(g.flag)
+                g.car.isRaceFinished=False
+                g.sessionStartCallback(0,True)
+                g.sim.raceFlagType=13
+                h.frame(0)
+                self.assertEqual(g.flag,'checkered')
 
     def test_hidden_zones_and_paused_clock(self):
         h=self.setup_race(SHOW_LEFT_ZONE=0,SHOW_CENTER_ZONE=0)
@@ -8674,7 +8752,7 @@ def main():
                   'cameraTrackMultiplier','volume'):
         assert re.search(r'---@field '+field+r'\b',sdk),'Missing state field '+field
     for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll',
-                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar'):
+                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar','ac.FlagType.Finished'):
         assert enum in sdk,'Missing UI enum '+enum
     for method in ('driverName','get','set','save'):
         assert re.search(r'function [\w_]+:'+method+r'\(',sdk),'Missing method '+method

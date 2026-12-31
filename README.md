@@ -1,6 +1,6 @@
 # HaloHUD for Assetto Corsa
 
-**Version 1.14.2 · Assetto Corsa + CSP · MIT**
+**Version 1.14.3 · Assetto Corsa + CSP · MIT**
 
 An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws a curved teal-and-navy HUD around the cockpit view using a CSP Lua app and original artwork.
 
@@ -15,7 +15,7 @@ An unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa. It draws
 - Automatic settings persistence and visibility that follows **Ctrl+H**.
 - Synthetic demo telemetry, browser previews and reproducible texture generation with bundled OFL fonts.
 
-- Live yellow, green and blue flags with scrolling banners and a flashing speedometer ring. Blue flags identify the approaching driver when CSP supplies the car index.
+- Live yellow, green, blue and checkered flags with scrolling banners and a flashing speedometer ring. Blue flags identify the approaching driver when CSP supplies the car index.
 
 ## Getting started
 
@@ -154,7 +154,13 @@ The Formula Ultra profile uses available live powertrain data for the exact car 
 
 ## Changelog
 
-Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.14.2. Documentation and publishing changes are tracked separately.
+Entries follow the development history. Dates are omitted where a release date was not recorded. The current app manifest is 1.14.3. Documentation and publishing changes are tracked separately.
+
+### 1.14.3 — Checkered flag at the finish
+
+- Added scrolling CHECKERED FLAG banners with black-and-white checks above the leaderboard and gear panel.
+- The speedometer ring flashes in alternating black and white segments twice per second.
+- The finish animation plays once for five seconds when CSP reports the checkered flag or the player finishes. Restarting the race resets it.
 
 ### 1.14.2 — Blue flags with driver names
 

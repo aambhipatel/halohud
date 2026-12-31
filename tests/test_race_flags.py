@@ -58,7 +58,7 @@ class RaceFlagsTests(unittest.TestCase):
         self.assertEqual(g.flag,'green')
         g.sim.raceFlagType=13
         h.frame(.1)
-        self.assertIsNone(g.flag)
+        self.assertEqual(g.flag,'checkered')
 
     def test_blue_flag_uses_live_cause_and_clears_stale_names(self):
         h=self.setup_race()
@@ -136,7 +136,7 @@ class RaceFlagsTests(unittest.TestCase):
     def test_no_stale_flags_on_session_change_or_restart(self):
         h=self.setup_race()
         g=h.lua.globals()
-        for reset in ('restart','session','replay','practice','finished'):
+        for reset in ('restart','session','replay','practice'):
             g.sim.raceSessionType=3
             g.sim.isReplayActive=False
             g.car.isRaceFinished=False
@@ -148,9 +148,50 @@ class RaceFlagsTests(unittest.TestCase):
             elif reset=='session': g.sim.currentSessionIndex=1
             elif reset=='replay': g.sim.isReplayActive=True
             elif reset=='practice': g.sim.raceSessionType=1
-            else: g.car.isRaceFinished=True
             h.frame(.1)
             self.assertIsNone(g.flag)
+
+    def test_finish_flag_and_player_finish_show_once_and_reset(self):
+        for signal in ('flag','player'):
+            with self.subTest(signal=signal):
+                h=self.setup_race()
+                g=h.lua.globals()
+                h.lua.execute('''
+                  checks=0;white=0
+                  ui.drawLine=function(a,b,color,width)
+                    assert(width==6)
+                    checks=checks+1
+                    if color.r>.9 then white=white+1 end
+                  end
+                ''')
+                g.sim.raceFlagType=2
+                h.frame(0)
+                if signal=='flag': g.sim.raceFlagType=13
+                else: g.car.isRaceFinished=True
+                commands=h.frame(.1)
+                self.assertEqual(g.flag,'checkered')
+                self.assertEqual((g.checks,g.white),(72,36))
+                for side in (-1,1):
+                    panel=[q for q in commands if (q[1][0][0]-960)*side>0]
+                    self.assertTrue(any(q[0]=='assets/white.png' and q[2][0]<.03 for q in panel))
+                    self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in panel))
+                g.checks=0
+                g.sim.raceFlagType=0
+                g.car.isRaceFinished=True
+                moved=h.frame(.25)
+                self.assertEqual(g.checks,0)
+                self.assertNotEqual(commands,moved)
+                h.frame(.25)
+                self.assertEqual(g.checks,72)
+                h.frame(4.5)
+                self.assertIsNone(g.flag)
+                h.frame(10)
+                self.assertIsNone(g.flag)
+                g.car.isRaceFinished=False
+                g.sessionStartCallback(0,True)
+                g.sim.raceFlagType=13
+                h.frame(0)
+                self.assertEqual(g.flag,'checkered')
 
     def test_hidden_zones_and_paused_clock(self):
         h=self.setup_race(SHOW_LEFT_ZONE=0,SHOW_CENTER_ZONE=0)

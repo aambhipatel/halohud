@@ -2,6 +2,7 @@
 local Telemetry=require('telemetry')
 local M={}
 local GREEN_SECONDS=5
+local FINISH_SECONDS=5
 
 local function blueDriver(state,sim)
   local index=sim.raceFlagCause
@@ -18,28 +19,37 @@ end
 
 function M.update(state,sim,car,dt)
   if not car or sim.raceSessionType~=ac.SessionType.Race or sim.isSessionStarted==false
-      or sim.isReplayActive or sim.isReplayOnlyMode or car.isRaceFinished then
+      or sim.isReplayActive or sim.isReplayOnlyMode then
     state.flag,state.flagTime,state.previousSignal=nil,0,nil
+    state.finishSeen=false
     state.flagDriver,state.flagDriverRaw=nil,nil
     return
   end
   if state.flagSession~=sim.currentSessionIndex then
     state.flagSession=sim.currentSessionIndex
     state.flag,state.previousSignal=nil,nil
+    state.finishSeen=false
   end
   local elapsed=sim.isPaused and 0 or math.max(0,dt)
   local signal=sim.raceFlagType
   local previous=state.previousSignal
   state.previousSignal=signal
   local nextFlag
-  if signal==ac.FlagType.FasterCar then
+  -- A finish can be a brief flag or a persistent car state. Play it once
+  -- per race, even if the game reports the two signals on different frames.
+  if signal~=ac.FlagType.FasterCar or state.finishSeen or car.isRaceFinished then
+    state.flagDriver,state.flagDriverRaw=nil,nil
+  end
+  if state.finishSeen or signal==ac.FlagType.Finished or car.isRaceFinished then
+    if not state.finishSeen or (state.flag=='checkered' and state.flagTime+elapsed<FINISH_SECONDS) then
+      nextFlag='checkered'
+    end
+    state.finishSeen=true
+  elseif signal==ac.FlagType.FasterCar then
     nextFlag='blue'
     state.flagDriver=blueDriver(state,sim)
     if not state.flagDriver then state.flagDriverRaw=nil end
-  else
-    state.flagDriver,state.flagDriverRaw=nil,nil
-  end
-  if signal==ac.FlagType.Caution then
+  elseif signal==ac.FlagType.Caution then
     nextFlag='yellow'
   elseif signal==ac.FlagType.Start or signal==ac.FlagType.None then
     -- Start can remain set for the entire race. Only a new edge starts a cue.

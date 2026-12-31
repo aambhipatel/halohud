@@ -30,7 +30,7 @@ def main():
                   'cameraTrackMultiplier','volume'):
         assert re.search(r'---@field '+field+r'\b',sdk),'Missing state field '+field
     for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll',
-                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar'):
+                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar','ac.FlagType.Finished'):
         assert enum in sdk,'Missing UI enum '+enum
     for method in ('driverName','get','set','save'):
         assert re.search(r'function [\w_]+:'+method+r'\(',sdk),'Missing method '+method
