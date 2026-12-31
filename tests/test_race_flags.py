@@ -19,7 +19,7 @@ class RaceFlagsTests(unittest.TestCase):
             local r=new(...)
             local render=r.render
             r.render=function(t)
-              flag,time=t.flag,t.flagTime
+              flag,time,driver=t.flag,t.flagTime,t.flagDriver
               render(t)
             end
             return r
@@ -56,8 +56,61 @@ class RaceFlagsTests(unittest.TestCase):
         g.sim.raceFlagType=1
         h.frame(.1)
         self.assertEqual(g.flag,'green')
-        g.sim.raceFlagType=12
+        g.sim.raceFlagType=13
         h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_blue_flag_uses_live_cause_and_clears_stale_names(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        h.lua.execute('''
+          sim.carsCount=3
+          sim.raceFlagType=ac.FlagType.FasterCar
+          sim.raceFlagCause=1
+          faster={driverName=function() return 'Oliver Bearman' end}
+          other={driverName=function() return 'Jos'..string.char(195,169)..' Silva' end}
+          ac.getCar=function(i)
+            assert(i>=0 and i<sim.carsCount)
+            if i==0 then return car elseif i==1 then return faster else return other end
+          end
+        ''')
+        commands=h.frame(0)
+        self.assertEqual(g.flag,'blue')
+        self.assertEqual(g.driver,'OLIVER BEARMAN')
+        self.assertAlmostEqual(g.ring.color.b,1)
+        self.assertEqual(g.ring.width,6)
+        def ink(commands):
+            return [q for q in commands if q[2][0]<.03 and q[2][1]<.05 and q[2][2]<.05]
+        named=ink(commands)
+        self.assertTrue(any(q[0]=='assets/white.png' for q in named))
+        g.ring=None
+        g.sim.raceFlagCause=2
+        h.frame(.25)
+        self.assertEqual(g.driver,'JOSE SILVA')
+        self.assertIsNone(g.ring)
+        g.sim.raceFlagCause=-1
+        fallback=ink(h.frame(0))
+        self.assertEqual(g.flag,'blue')
+        self.assertIsNone(g.driver)
+        self.assertFalse(any(q[0]=='assets/white.png' for q in fallback))
+        self.assertNotEqual(named,fallback)
+        for cause in (None,0,3,1.5):
+            g.sim.raceFlagCause=cause
+            self.assertEqual(ink(h.frame(0)),fallback)
+            self.assertIsNone(g.driver)
+        g.sim.raceFlagCause=1
+        g.faster.isConnected=False
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.faster.isConnected=True
+        h.lua.execute("faster.driverName=function() return '   ' end")
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.faster=None
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.sim.raceFlagType=0
+        h.frame(0)
         self.assertIsNone(g.flag)
 
     def test_persistent_start_expires_once_and_restart_rearms(self):

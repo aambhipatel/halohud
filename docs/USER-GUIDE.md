@@ -209,7 +209,7 @@ Offline regression coverage includes swap/reversal continuity, solo fade with ca
 
 ## Race flags
 
-In a live race, HaloHUD reads CSP's raceFlagType each frame. Caution displays yellow. A new Start signal or a direct change from Caution to None displays green for 5 seconds. A sustained Start signal triggers the display only once. Other flag types clear the display. Pausing freezes the animation, and a restart clears the previous flag state.
+In a live race, HaloHUD reads CSP's raceFlagType each frame. Caution displays yellow. FasterCar displays blue for as long as CSP reports it. HaloHUD uses raceFlagCause to find the approaching driver's full name and updates the banners if the car changes. If the index is unavailable or the driver has no name, both banners show **BLUE FLAG** alone. A new Start signal or a direct change from Caution to None displays green for 5 seconds. A sustained Start signal triggers the display only once. Other flag types clear the display. Pausing freezes the animation, and a restart clears the previous flag state.
 
 The banners follow the visible leaderboard and gear panels. The 6-pixel speedometer ring scales with the dial and flashes for 250 ms and goes dark for 250 ms. Each indicator follows the visibility of its HUD zone.
 

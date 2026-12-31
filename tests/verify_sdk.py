@@ -24,13 +24,13 @@ def main():
     for field in sorted(set(re.findall(r'\bcar\.([A-Za-z_]\w*)',runtime))):
         assert re.search(r'---@field '+re.escape(field)+r'\b',sdk),'Missing car field '+field
     for field in ('carsCount','currentSessionIndex','leaderboard','car','windowSize',
-                  'raceSessionType','raceFlagType','racePosition','isConnected','isActive',
+                  'raceSessionType','raceFlagType','raceFlagCause','racePosition','isConnected','isActive',
                   'appsHidden','uiHidden','wantCaptureMouse','isReplayOnlyMode','isReplayActive','isPaused',
                   'focusedCar','trackLengthM','isSessionStarted','isInMainMenu','cameraInteriorMultiplier','cameraExteriorMultiplier',
                   'cameraTrackMultiplier','volume'):
         assert re.search(r'---@field '+field+r'\b',sdk),'Missing state field '+field
     for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll',
-                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None'):
+                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar'):
         assert enum in sdk,'Missing UI enum '+enum
     for method in ('driverName','get','set','save'):
         assert re.search(r'function [\w_]+:'+method+r'\(',sdk),'Missing method '+method

@@ -1,3 +1,3 @@
-- Fixed a green flag that could flash for the entire race. The banners and ring now disappear after five seconds, even if CSP keeps reporting Start. The same timeout applies when a yellow flag clears.
-- Increased the yellow and green speedometer rings from 4 to 6 pixels at default scale.
-- Added regression coverage for a persistent Start signal, race restarts and flag timing.
+- Added scrolling blue flag banners and a flashing blue speedometer ring when CSP reports a faster car approaching.
+- Both banners show the driver's full name when available. If the car or name is unknown, they show BLUE FLAG alone.
+- Added regression coverage for driver changes, missing car data and flag clearing.

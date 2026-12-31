@@ -1271,7 +1271,7 @@ return {["labels"]={["texture"]="assets/labels.png",["cap"]=52,["glyphs"]={["32"
 ## apps/lua/HaloHUD/HaloHUD.lua
 
 ````lua
--- HaloHUD for Assetto Corsa 1.14.1, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.14.2, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
@@ -2283,7 +2283,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [ABOUT]
 NAME = HaloHUD for Assetto Corsa
 AUTHOR = HaloHUD contributors
-VERSION = 1.14.1
+VERSION = 1.14.2
 DESCRIPTION = Unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa.
 REQUIRED_VERSION = 2651
 
@@ -2307,13 +2307,28 @@ IN_GAME = drawHUD
 
 ````lua
 -- CSP has a race-start signal but no dedicated green-flag enum.
+local Telemetry=require('telemetry')
 local M={}
 local GREEN_SECONDS=5
+
+local function blueDriver(state,sim)
+  local index=sim.raceFlagCause
+  if type(index)~='number' or index<1 or index>=sim.carsCount or index%1~=0 then return end
+  local other=ac.getCar(index)
+  if not other or other.isConnected==false then return end
+  local name=other:driverName()
+  if type(name)~='string' then return end
+  if name==state.flagDriverRaw then return state.flagDriver end
+  state.flagDriverRaw=name
+  local normalized=Telemetry.normalizeName(name):gsub('%s+',' ')
+  if normalized~='' then return normalized end
+end
 
 function M.update(state,sim,car,dt)
   if not car or sim.raceSessionType~=ac.SessionType.Race or sim.isSessionStarted==false
       or sim.isReplayActive or sim.isReplayOnlyMode or car.isRaceFinished then
     state.flag,state.flagTime,state.previousSignal=nil,0,nil
+    state.flagDriver,state.flagDriverRaw=nil,nil
     return
   end
   if state.flagSession~=sim.currentSessionIndex then
@@ -2325,6 +2340,13 @@ function M.update(state,sim,car,dt)
   local previous=state.previousSignal
   state.previousSignal=signal
   local nextFlag
+  if signal==ac.FlagType.FasterCar then
+    nextFlag='blue'
+    state.flagDriver=blueDriver(state,sim)
+    if not state.flagDriver then state.flagDriverRaw=nil end
+  else
+    state.flagDriver,state.flagDriverRaw=nil,nil
+  end
   if signal==ac.FlagType.Caution then
     nextFlag='yellow'
   elseif signal==ac.FlagType.Start or signal==ac.FlagType.None then
@@ -2782,7 +2804,8 @@ function M.new(cfg, width, height, previewX, previewY)
 
   -- The panel masks start ten pixels below their atlas origin. Match the
   -- top corners in build_assets.py and project the text with the same skew.
-  local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity)}
+  local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity),
+    blue=rgba({51,149,255},opacity)}
   local ink=rgba({5,9,8},opacity)
   local banners={}
   local function addBanner(group,start,finish)
@@ -2800,17 +2823,35 @@ function M.new(cfg, width, height, previewX, previewY)
     local caption={width=0}
     local scale=23/font.cap
     for i=1,#text do
-      local glyph=font.glyphs[tostring(text:byte(i))]
-      if text:byte(i)~=32 then
-        caption[#caption+1]={x=caption.width+glyph.x*scale,y=-112+(glyph.y+font.cap)*scale,
-          width=glyph.w*scale,height=glyph.h*scale,uv=glyph.uv}
+      local byte=text:byte(i)
+      if byte==1 then
+        -- The ASCII atlas has no bullet. Center a small separator between words.
+        caption[#caption+1]={x=caption.width+4,y=-103,width=6,height=6,
+          uv={0,0,1,1},texture=whiteTexture}
+        caption.width=caption.width+14
+      else
+        local glyph=font.glyphs[tostring(byte)] or font.glyphs['63']
+        if byte~=32 then
+          caption[#caption+1]={x=caption.width+glyph.x*scale,y=-112+(glyph.y+font.cap)*scale,
+            width=glyph.w*scale,height=glyph.h*scale,uv=glyph.uv}
+        end
+        caption.width=caption.width+glyph.advance*scale+1
       end
-      caption.width=caption.width+glyph.advance*scale+1
     end
     caption.width=caption.width+32
     return caption
   end
-  local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG')}
+  local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG'),
+    blue=makeCaption('BLUE FLAG')}
+  local lastDriver,driverCaption
+  local function flagCaption(t)
+    if t.flag~='blue' or not t.flagDriver then return captions[t.flag] end
+    if t.flagDriver~=lastDriver then
+      lastDriver=t.flagDriver
+      driverCaption=makeCaption('BLUE FLAG  \1  '..lastDriver)
+    end
+    return driverCaption
+  end
   local function drawBanner(panel,caption,color,time)
     for _,quad in ipairs(panel.background) do self.draw(quad,color) end
     local origin=8-(time*80)%caption.width-caption.width
@@ -2822,7 +2863,7 @@ function M.new(cfg, width, height, previewX, previewY)
           local uv=g.uv
           local span=uv[3]-uv[1]
           local crop={uv[1]+span*(a-x)/g.width,uv[2],uv[1]+span*(b-x)/g.width,uv[4]}
-          self.draw(self.quad(panel.start+a,g.y,b-a,g.height,font.texture,crop,false,panel.group),ink)
+          self.draw(self.quad(panel.start+a,g.y,b-a,g.height,g.texture or font.texture,crop,false,panel.group),ink)
         end
       end
       origin=origin+caption.width
@@ -2831,7 +2872,8 @@ function M.new(cfg, width, height, previewX, previewY)
 
   local function drawFlag(t)
     local color=flagColors[t.flag]
-    for _,panel in ipairs(banners) do drawBanner(panel,captions[t.flag],color,t.flagTime) end
+    local caption=flagCaption(t)
+    for _,panel in ipairs(banners) do drawBanner(panel,caption,color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
       ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
     end
@@ -3056,12 +3098,15 @@ local accents = {['ä']='A',['á']='A',['à']='A',['â']='A',['ã']='A',['å']='
   ['ö']='O',['ó']='O',['ò']='O',['ô']='O',['õ']='O',['Ö']='O',['Ó']='O',['Ò']='O',['Ô']='O',
   ['ü']='U',['ú']='U',['ù']='U',['û']='U',['Ü']='U',['Ú']='U',['Ù']='U',['Û']='U',
   ['ñ']='N',['Ñ']='N',['ç']='C',['Ç']='C',['ß']='SS',['ø']='O',['Ø']='O',['ł']='L',['Ł']='L'}
-function M.name(raw, mode)
+function M.normalizeName(raw)
   local s = tostring(raw or '')
   for a, b in pairs(accents) do s = s:gsub(a, b) end
   s = s:gsub('[\194-\244][\128-\191]*', '?'):upper():gsub('[^ -~]', '')
-  s = s:match('^%s*(.-)%s*$')
-  s = s:match('([^%s]+)$') or 'DRIVER'
+  return s:match('^%s*(.-)%s*$')
+end
+
+function M.name(raw, mode)
+  local s = M.normalizeName(raw):match('([^%s]+)$') or 'DRIVER'
   if mode == 'CODE' then return s:sub(1, 3) end
   return #s > 19 and s:sub(1, 18)..'.' or s
 end
@@ -7735,7 +7780,7 @@ class RaceFlagsTests(unittest.TestCase):
             local r=new(...)
             local render=r.render
             r.render=function(t)
-              flag,time=t.flag,t.flagTime
+              flag,time,driver=t.flag,t.flagTime,t.flagDriver
               render(t)
             end
             return r
@@ -7772,8 +7817,61 @@ class RaceFlagsTests(unittest.TestCase):
         g.sim.raceFlagType=1
         h.frame(.1)
         self.assertEqual(g.flag,'green')
-        g.sim.raceFlagType=12
+        g.sim.raceFlagType=13
         h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_blue_flag_uses_live_cause_and_clears_stale_names(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        h.lua.execute('''
+          sim.carsCount=3
+          sim.raceFlagType=ac.FlagType.FasterCar
+          sim.raceFlagCause=1
+          faster={driverName=function() return 'Oliver Bearman' end}
+          other={driverName=function() return 'Jos'..string.char(195,169)..' Silva' end}
+          ac.getCar=function(i)
+            assert(i>=0 and i<sim.carsCount)
+            if i==0 then return car elseif i==1 then return faster else return other end
+          end
+        ''')
+        commands=h.frame(0)
+        self.assertEqual(g.flag,'blue')
+        self.assertEqual(g.driver,'OLIVER BEARMAN')
+        self.assertAlmostEqual(g.ring.color.b,1)
+        self.assertEqual(g.ring.width,6)
+        def ink(commands):
+            return [q for q in commands if q[2][0]<.03 and q[2][1]<.05 and q[2][2]<.05]
+        named=ink(commands)
+        self.assertTrue(any(q[0]=='assets/white.png' for q in named))
+        g.ring=None
+        g.sim.raceFlagCause=2
+        h.frame(.25)
+        self.assertEqual(g.driver,'JOSE SILVA')
+        self.assertIsNone(g.ring)
+        g.sim.raceFlagCause=-1
+        fallback=ink(h.frame(0))
+        self.assertEqual(g.flag,'blue')
+        self.assertIsNone(g.driver)
+        self.assertFalse(any(q[0]=='assets/white.png' for q in fallback))
+        self.assertNotEqual(named,fallback)
+        for cause in (None,0,3,1.5):
+            g.sim.raceFlagCause=cause
+            self.assertEqual(ink(h.frame(0)),fallback)
+            self.assertIsNone(g.driver)
+        g.sim.raceFlagCause=1
+        g.faster.isConnected=False
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.faster.isConnected=True
+        h.lua.execute("faster.driverName=function() return '   ' end")
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.faster=None
+        h.frame(0)
+        self.assertIsNone(g.driver)
+        g.sim.raceFlagType=0
+        h.frame(0)
         self.assertIsNone(g.flag)
 
     def test_persistent_start_expires_once_and_restart_rearms(self):
@@ -8570,13 +8668,13 @@ def main():
     for field in sorted(set(re.findall(r'\bcar\.([A-Za-z_]\w*)',runtime))):
         assert re.search(r'---@field '+re.escape(field)+r'\b',sdk),'Missing car field '+field
     for field in ('carsCount','currentSessionIndex','leaderboard','car','windowSize',
-                  'raceSessionType','raceFlagType','racePosition','isConnected','isActive',
+                  'raceSessionType','raceFlagType','raceFlagCause','racePosition','isConnected','isActive',
                   'appsHidden','uiHidden','wantCaptureMouse','isReplayOnlyMode','isReplayActive','isPaused',
                   'focusedCar','trackLengthM','isSessionStarted','isInMainMenu','cameraInteriorMultiplier','cameraExteriorMultiplier',
                   'cameraTrackMultiplier','volume'):
         assert re.search(r'---@field '+field+r'\b',sdk),'Missing state field '+field
     for enum in ('ui.HoveredFlags.AnyWindow','ui.MouseCursor.ResizeAll',
-                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None'):
+                 'ac.FlagType.Caution','ac.FlagType.Start','ac.FlagType.None','ac.FlagType.FasterCar'):
         assert enum in sdk,'Missing UI enum '+enum
     for method in ('driverName','get','set','save'):
         assert re.search(r'function [\w_]+:'+method+r'\(',sdk),'Missing method '+method

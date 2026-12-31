@@ -432,7 +432,8 @@ function M.new(cfg, width, height, previewX, previewY)
 
   -- The panel masks start ten pixels below their atlas origin. Match the
   -- top corners in build_assets.py and project the text with the same skew.
-  local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity)}
+  local flagColors={yellow=rgba({255,223,0},opacity),green=rgba({0,214,36},opacity),
+    blue=rgba({51,149,255},opacity)}
   local ink=rgba({5,9,8},opacity)
   local banners={}
   local function addBanner(group,start,finish)
@@ -450,17 +451,35 @@ function M.new(cfg, width, height, previewX, previewY)
     local caption={width=0}
     local scale=23/font.cap
     for i=1,#text do
-      local glyph=font.glyphs[tostring(text:byte(i))]
-      if text:byte(i)~=32 then
-        caption[#caption+1]={x=caption.width+glyph.x*scale,y=-112+(glyph.y+font.cap)*scale,
-          width=glyph.w*scale,height=glyph.h*scale,uv=glyph.uv}
+      local byte=text:byte(i)
+      if byte==1 then
+        -- The ASCII atlas has no bullet. Center a small separator between words.
+        caption[#caption+1]={x=caption.width+4,y=-103,width=6,height=6,
+          uv={0,0,1,1},texture=whiteTexture}
+        caption.width=caption.width+14
+      else
+        local glyph=font.glyphs[tostring(byte)] or font.glyphs['63']
+        if byte~=32 then
+          caption[#caption+1]={x=caption.width+glyph.x*scale,y=-112+(glyph.y+font.cap)*scale,
+            width=glyph.w*scale,height=glyph.h*scale,uv=glyph.uv}
+        end
+        caption.width=caption.width+glyph.advance*scale+1
       end
-      caption.width=caption.width+glyph.advance*scale+1
     end
     caption.width=caption.width+32
     return caption
   end
-  local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG')}
+  local captions={yellow=makeCaption('YELLOW FLAG'),green=makeCaption('GREEN FLAG'),
+    blue=makeCaption('BLUE FLAG')}
+  local lastDriver,driverCaption
+  local function flagCaption(t)
+    if t.flag~='blue' or not t.flagDriver then return captions[t.flag] end
+    if t.flagDriver~=lastDriver then
+      lastDriver=t.flagDriver
+      driverCaption=makeCaption('BLUE FLAG  \1  '..lastDriver)
+    end
+    return driverCaption
+  end
   local function drawBanner(panel,caption,color,time)
     for _,quad in ipairs(panel.background) do self.draw(quad,color) end
     local origin=8-(time*80)%caption.width-caption.width
@@ -472,7 +491,7 @@ function M.new(cfg, width, height, previewX, previewY)
           local uv=g.uv
           local span=uv[3]-uv[1]
           local crop={uv[1]+span*(a-x)/g.width,uv[2],uv[1]+span*(b-x)/g.width,uv[4]}
-          self.draw(self.quad(panel.start+a,g.y,b-a,g.height,font.texture,crop,false,panel.group),ink)
+          self.draw(self.quad(panel.start+a,g.y,b-a,g.height,g.texture or font.texture,crop,false,panel.group),ink)
         end
       end
       origin=origin+caption.width
@@ -481,7 +500,8 @@ function M.new(cfg, width, height, previewX, previewY)
 
   local function drawFlag(t)
     local color=flagColors[t.flag]
-    for _,panel in ipairs(banners) do drawBanner(panel,captions[t.flag],color,t.flagTime) end
+    local caption=flagCaption(t)
+    for _,panel in ipairs(banners) do drawBanner(panel,caption,color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
       ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
     end

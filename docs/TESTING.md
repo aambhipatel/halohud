@@ -271,7 +271,8 @@ For a spline-mode check at Las Vegas, select **Zone entry (spline)** and cross a
 
 - [ ] Start a race and compare the green banner with CSP's Start signal. Check that green disappears after 5 seconds even if Start remains active. Ordinary laps should stay clear.
 - [ ] Approach a yellow flag and verify both scrolling banners align with the panel edges. Confirm the 6-pixel ring flashes twice per second at default scale. When Caution clears to None, check for 5 seconds of green and then a clear HUD.
-- [ ] Check that blue and finish flags clear the banners. Pause, restart, switch to practice and enter replay. Confirm there are no stale warnings.
+- [ ] When a faster car approaches, compare the blue flag with CSP’s FasterCar signal. Check both scrolling banners for the driver named by raceFlagCause and confirm the ring flashes blue. If the cause changes, verify the name updates. An unknown cause should show BLUE FLAG alone.
+- [ ] Check that the blue flag disappears when the signal clears and that finish flags clear the banners. Pause, restart, switch to practice and enter replay. Confirm there are no stale warnings.
 - [ ] Hide each HUD zone in turn and try different panel scales and curvature. Check that each flag indicator follows its own zone.
 
 ## Adaptive RPM checks

@@ -13,12 +13,15 @@ local accents = {['ä']='A',['á']='A',['à']='A',['â']='A',['ã']='A',['å']='
   ['ö']='O',['ó']='O',['ò']='O',['ô']='O',['õ']='O',['Ö']='O',['Ó']='O',['Ò']='O',['Ô']='O',
   ['ü']='U',['ú']='U',['ù']='U',['û']='U',['Ü']='U',['Ú']='U',['Ù']='U',['Û']='U',
   ['ñ']='N',['Ñ']='N',['ç']='C',['Ç']='C',['ß']='SS',['ø']='O',['Ø']='O',['ł']='L',['Ł']='L'}
-function M.name(raw, mode)
+function M.normalizeName(raw)
   local s = tostring(raw or '')
   for a, b in pairs(accents) do s = s:gsub(a, b) end
   s = s:gsub('[\194-\244][\128-\191]*', '?'):upper():gsub('[^ -~]', '')
-  s = s:match('^%s*(.-)%s*$')
-  s = s:match('([^%s]+)$') or 'DRIVER'
+  return s:match('^%s*(.-)%s*$')
+end
+
+function M.name(raw, mode)
+  local s = M.normalizeName(raw):match('([^%s]+)$') or 'DRIVER'
   if mode == 'CODE' then return s:sub(1, 3) end
   return #s > 19 and s:sub(1, 18)..'.' or s
 end
