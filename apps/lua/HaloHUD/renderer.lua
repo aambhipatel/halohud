@@ -483,7 +483,7 @@ function M.new(cfg, width, height, previewX, previewY)
     local color=flagColors[t.flag]
     for _,panel in ipairs(banners) do drawBanner(panel,captions[t.flag],color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
-      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,4*ds*s)
+      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
     end
   end
 

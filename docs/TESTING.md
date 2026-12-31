@@ -269,8 +269,8 @@ For a spline-mode check at Las Vegas, select **Zone entry (spline)** and cross a
 
 ## Live race flag checks
 
-- [ ] Start a race and compare the green banner with CSP's Start signal. Check that ordinary laps with no flag stay clear.
-- [ ] Approach a yellow flag and verify both scrolling banners align with the panel edges. Confirm the thin ring flashes twice per second. When Caution clears to None, check for three seconds of green and then a clear HUD.
+- [ ] Start a race and compare the green banner with CSP's Start signal. Check that green disappears after 5 seconds even if Start remains active. Ordinary laps should stay clear.
+- [ ] Approach a yellow flag and verify both scrolling banners align with the panel edges. Confirm the 6-pixel ring flashes twice per second at default scale. When Caution clears to None, check for 5 seconds of green and then a clear HUD.
 - [ ] Check that blue and finish flags clear the banners. Pause, restart, switch to practice and enter replay. Confirm there are no stale warnings.
 - [ ] Hide each HUD zone in turn and try different panel scales and curvature. Check that each flag indicator follows its own zone.
 

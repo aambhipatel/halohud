@@ -40,7 +40,7 @@ class RaceFlagsTests(unittest.TestCase):
                 self.assertEqual(g.flag,flag)
                 self.assertEqual(g.ring is not None,visible)
                 if visible:
-                    self.assertEqual(g.ring.width,4)
+                    self.assertEqual(g.ring.width,6)
                     self.assertEqual(g.ring.radius,169)
                     self.assertEqual(g.ring.color.r,1 if flag=='yellow' else 0)
                 bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==(1 if flag=='yellow' else 0)
@@ -51,13 +51,33 @@ class RaceFlagsTests(unittest.TestCase):
                 self.assertAlmostEqual(bars[11][1][2][0],960-inset,places=4)
                 self.assertAlmostEqual(bars[12][1][3][0],960+inset,places=4)
                 self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in commands))
-        h.frame(2.5)
+        h.frame(4.5)
         self.assertIsNone(g.flag)
         g.sim.raceFlagType=1
         h.frame(.1)
         self.assertEqual(g.flag,'green')
         g.sim.raceFlagType=12
         h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_persistent_start_expires_once_and_restart_rearms(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        g.sim.raceFlagType=1
+        h.frame(0)
+        h.frame(4.99)
+        self.assertEqual(g.flag,'green')
+        h.frame(.02)
+        self.assertIsNone(g.flag)
+        h.frame(60)
+        self.assertIsNone(g.flag)
+        g.sessionStartCallback(0,True)
+        h.frame(0)
+        self.assertEqual(g.flag,'green')
+        g.sim.raceFlagType=0
+        h.frame(.1)
+        self.assertEqual(g.flag,'green')
+        h.frame(4.9)
         self.assertIsNone(g.flag)
 
     def test_no_stale_flags_on_session_change_or_restart(self):

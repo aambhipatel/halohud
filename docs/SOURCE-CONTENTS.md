@@ -1271,7 +1271,7 @@ return {["labels"]={["texture"]="assets/labels.png",["cap"]=52,["glyphs"]={["32"
 ## apps/lua/HaloHUD/HaloHUD.lua
 
 ````lua
--- HaloHUD for Assetto Corsa 1.14.0, original screen-space artwork. CSP 0.2.0+ (build 2651).
+-- HaloHUD for Assetto Corsa 1.14.1, original screen-space artwork. CSP 0.2.0+ (build 2651).
 -- Required UI/telemetry calls were checked against the shipped 0.2.0 SDK.
 local Telemetry=require('telemetry')
 local Settings=require('settings')
@@ -2283,7 +2283,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [ABOUT]
 NAME = HaloHUD for Assetto Corsa
 AUTHOR = HaloHUD contributors
-VERSION = 1.14.0
+VERSION = 1.14.1
 DESCRIPTION = Unofficial, F1-inspired onboard telemetry overlay for Assetto Corsa.
 REQUIRED_VERSION = 2651
 
@@ -2308,32 +2308,33 @@ IN_GAME = drawHUD
 ````lua
 -- CSP has a race-start signal but no dedicated green-flag enum.
 local M={}
-local CLEAR_SECONDS=3
+local GREEN_SECONDS=5
 
 function M.update(state,sim,car,dt)
   if not car or sim.raceSessionType~=ac.SessionType.Race or sim.isSessionStarted==false
       or sim.isReplayActive or sim.isReplayOnlyMode or car.isRaceFinished then
-    state.flag,state.flagTime,state.clearTime=nil,0,0
+    state.flag,state.flagTime,state.previousSignal=nil,0,nil
     return
   end
   if state.flagSession~=sim.currentSessionIndex then
     state.flagSession=sim.currentSessionIndex
-    state.flag,state.clearTime=nil,0
+    state.flag,state.previousSignal=nil,nil
   end
   local elapsed=sim.isPaused and 0 or math.max(0,dt)
   local signal=sim.raceFlagType
+  local previous=state.previousSignal
+  state.previousSignal=signal
   local nextFlag
   if signal==ac.FlagType.Caution then
     nextFlag='yellow'
-    state.clearTime=CLEAR_SECONDS
-  elseif signal==ac.FlagType.Start then
-    nextFlag='green'
-    state.clearTime=0
-  elseif signal==ac.FlagType.None and state.clearTime>0 then
-    if state.flag=='green' then state.clearTime=state.clearTime-elapsed end
-    if state.clearTime>0 then nextFlag='green' end
-  else
-    state.clearTime=0
+  elseif signal==ac.FlagType.Start or signal==ac.FlagType.None then
+    -- Start can remain set for the entire race. Only a new edge starts a cue.
+    if (signal==ac.FlagType.Start and previous~=signal)
+        or (signal==ac.FlagType.None and previous==ac.FlagType.Caution) then
+      nextFlag='green'
+    elseif state.flag=='green' and state.flagTime+elapsed<GREEN_SECONDS then
+      nextFlag='green'
+    end
   end
   if nextFlag and nextFlag==state.flag then state.flagTime=state.flagTime+elapsed
   else state.flagTime=0 end
@@ -2832,7 +2833,7 @@ function M.new(cfg, width, height, previewX, previewY)
     local color=flagColors[t.flag]
     for _,panel in ipairs(banners) do drawBanner(panel,captions[t.flag],color,t.flagTime) end
     if center and t.flagTime%0.5<0.25 then
-      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,4*ds*s)
+      ui.drawCircle(self.point(0,0,true),169*ds*s,color,96,6*ds*s)
     end
   end
 
@@ -7755,7 +7756,7 @@ class RaceFlagsTests(unittest.TestCase):
                 self.assertEqual(g.flag,flag)
                 self.assertEqual(g.ring is not None,visible)
                 if visible:
-                    self.assertEqual(g.ring.width,4)
+                    self.assertEqual(g.ring.width,6)
                     self.assertEqual(g.ring.radius,169)
                     self.assertEqual(g.ring.color.r,1 if flag=='yellow' else 0)
                 bars=[q for q in commands if q[0]=='assets/white.png' and q[2][0]==(1 if flag=='yellow' else 0)
@@ -7766,13 +7767,33 @@ class RaceFlagsTests(unittest.TestCase):
                 self.assertAlmostEqual(bars[11][1][2][0],960-inset,places=4)
                 self.assertAlmostEqual(bars[12][1][3][0],960+inset,places=4)
                 self.assertTrue(any(q[0]=='assets/labels.png' and q[2][0]<.03 for q in commands))
-        h.frame(2.5)
+        h.frame(4.5)
         self.assertIsNone(g.flag)
         g.sim.raceFlagType=1
         h.frame(.1)
         self.assertEqual(g.flag,'green')
         g.sim.raceFlagType=12
         h.frame(.1)
+        self.assertIsNone(g.flag)
+
+    def test_persistent_start_expires_once_and_restart_rearms(self):
+        h=self.setup_race()
+        g=h.lua.globals()
+        g.sim.raceFlagType=1
+        h.frame(0)
+        h.frame(4.99)
+        self.assertEqual(g.flag,'green')
+        h.frame(.02)
+        self.assertIsNone(g.flag)
+        h.frame(60)
+        self.assertIsNone(g.flag)
+        g.sessionStartCallback(0,True)
+        h.frame(0)
+        self.assertEqual(g.flag,'green')
+        g.sim.raceFlagType=0
+        h.frame(.1)
+        self.assertEqual(g.flag,'green')
+        h.frame(4.9)
         self.assertIsNone(g.flag)
 
     def test_no_stale_flags_on_session_change_or_restart(self):

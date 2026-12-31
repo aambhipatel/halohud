@@ -1,3 +1,3 @@
-- Added scrolling yellow and green flag banners above the leaderboard and gear panel. A thin ring around the speedometer flashes twice per second in the same color.
-- Connected the banners to CSP race telemetry. Caution shows yellow. Start shows green, and a direct transition from Caution to None shows green for three seconds.
-- Added tests for flag transitions, panel alignment, flash timing, hidden zones and session resets.
+- Fixed a green flag that could flash for the entire race. The banners and ring now disappear after five seconds, even if CSP keeps reporting Start. The same timeout applies when a yellow flag clears.
+- Increased the yellow and green speedometer rings from 4 to 6 pixels at default scale.
+- Added regression coverage for a persistent Start signal, race restarts and flag timing.

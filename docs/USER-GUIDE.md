@@ -209,9 +209,9 @@ Offline regression coverage includes swap/reversal continuity, solo fade with ca
 
 ## Race flags
 
-In a live race, HaloHUD reads CSP's raceFlagType each frame. Caution displays yellow and Start displays green. CSP has no separate green flag value. When Caution changes directly to None, HaloHUD shows green for three seconds to mark the return to racing. Other flag types clear the display. Pausing freezes the animation, and a restart clears the previous flag state.
+In a live race, HaloHUD reads CSP's raceFlagType each frame. Caution displays yellow. A new Start signal or a direct change from Caution to None displays green for 5 seconds. A sustained Start signal triggers the display only once. Other flag types clear the display. Pausing freezes the animation, and a restart clears the previous flag state.
 
-The banners follow the visible leaderboard and gear panels. The speedometer ring flashes for 250 ms and goes dark for 250 ms. Each indicator follows the visibility of its HUD zone.
+The banners follow the visible leaderboard and gear panels. The 6-pixel speedometer ring scales with the dial and flashes for 250 ms and goes dark for 250 ms. Each indicator follows the visibility of its HUD zone.
 
 ## DRS entry chime
 
